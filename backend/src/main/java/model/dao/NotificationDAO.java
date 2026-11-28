@@ -99,6 +99,19 @@ public class NotificationDAO {
     // 해당 공연의 취소 대기 좌석이 있는 구역 조회
     public List<Long> selectCancelPendingSectorIds(Long performanceId) {
         JDBCUtil jdbcUtil = new JDBCUtil();
+        
+        try {
+            return selectCancelPendingSectorIds(jdbcUtil, performanceId);
+        } catch (Exception e) {
+            throw new RuntimeException("취소 대기 좌석 구역 조회 실패", e);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+    
+    // 호출한 Manager의 트랜잭션에 참여하는 구역 조회
+    public List<Long> selectCancelPendingSectorIds(JDBCUtil jdbcUtil, Long performanceId)
+            throws Exception {
         List<Long> sectorIds = new ArrayList<>();
 
         String sql = "SELECT DISTINCT s.SECTOR_ID "
@@ -116,20 +129,14 @@ public class NotificationDAO {
                 SeatStatus.CANCEL_PENDING.getCode()
         };
 
-        try {
-            jdbcUtil.setSqlAndParameters(sql, params);
-
-            ResultSet rs = jdbcUtil.executeQuery();
+        jdbcUtil.setSqlAndParameters(sql, params);
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
             while (rs.next()) {
                 sectorIds.add(rs.getLong("SECTOR_ID"));
             }
-
-            return sectorIds;
-        } catch (Exception e) {
-            throw new RuntimeException("취소 대기 좌석 구역 조회 실패", e);
-        } finally {
-            jdbcUtil.close();
         }
+
+        return sectorIds;
     }
 
     // 발송 대기 중인 알림 조회

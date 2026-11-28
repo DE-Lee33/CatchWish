@@ -29,7 +29,7 @@ public class NotificationManager {
     // 취소 대기 구역에 해당하는 위시리스트에 재오픈 알림을 생성(M28)
     public void createCancelTicketNotifications(
             JDBCUtil jdbcUtil, long performanceId, long scheduleId) throws Exception {
-        List<Long> sectorIds = notificationDAO.selectCancelPendingSectorIds(performanceId);
+        List<Long> sectorIds = notificationDAO.selectCancelPendingSectorIds(jdbcUtil, performanceId);
         Set<Long> notifiedWishlistIds = new HashSet<>();
 
         for (Long sectorId : sectorIds) {
