@@ -15,6 +15,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 import controller.config.MyBatisConfig;
 import model.dto.VenueResponseDTO;
+import model.dto.VenueTemplateSummaryDTO;
 
 /**
  * VenueDAO 테스트 클래스
@@ -135,5 +136,25 @@ public class VenueDAOTest {
             e.printStackTrace();
             fail("SQL 예외 발생: " + e.getMessage());
         }
+    }
+    
+    @Test
+    public void testSelectTemplateList() throws Exception {
+        List<VenueTemplateSummaryDTO> list = venueDao.selectTemplateList();
+        assertNotNull(list);
+        for (VenueTemplateSummaryDTO t : list) {
+            assertTrue(t.getVenueId() > 0);
+            assertTrue(t.getSeatLayoutId() > 0);
+            assertNotNull(t.getSeatLayoutName());
+        }
+        // 목록의 각 배치도는 id로도 조회되어야 한다
+        for (VenueTemplateSummaryDTO t : list) {
+            assertEquals(t.toString(), venueDao.selectTemplateById(t.getSeatLayoutId()).toString());
+        }
+    }
+
+    @Test
+    public void testSelectTemplateByIdNotFound() throws Exception {
+        assertNull(venueDao.selectTemplateById(Long.MAX_VALUE));
     }
 }

@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import model.dto.VenueResponseDTO;
+import model.dto.VenueTemplateSummaryDTO;
 import model.mapper.VenueMapper;
 
 @Repository
@@ -27,6 +28,24 @@ public class VenueDAO {
             return venueMapper.selectVenueList();
         } catch (Exception ex) {
             throw toSQLException("공연장 목록 조회 실패", ex);
+        }
+    }
+    
+    // [MyBatis] M19 템플릿 목록 (템플릿 배치도가 있는 공연장만, 배치도마다 한 줄)
+    public List<VenueTemplateSummaryDTO> selectTemplateList() throws SQLException {
+        try {
+            return venueMapper.selectTemplateList();
+        } catch (Exception ex) {
+            throw toSQLException("공연장 템플릿 목록 조회 실패", ex);
+        }
+    }
+
+    // [MyBatis] M19 템플릿 한 건. 없거나 템플릿이 아니면 null
+    public VenueTemplateSummaryDTO selectTemplateById(long seatLayoutId) throws SQLException {
+        try {
+            return venueMapper.selectTemplateById(seatLayoutId);
+        } catch (Exception ex) {
+            throw toSQLException("공연장 템플릿 조회 실패", ex);
         }
     }
     

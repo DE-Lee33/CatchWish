@@ -39,6 +39,8 @@
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
+| M19 | GET | `/api/venues/templates` | 공연장 템플릿 목록 (배치도 단위) | 로그인 | 재원 |
+| M19 | GET | `/api/venues/templates/{id}` | 템플릿 구조 (섹터·좌석) | 로그인 | 재원 |
 
 ---
 
@@ -120,6 +122,21 @@
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
+## VenueController
+
+### `GET /api/venues/templates` 공연장 템플릿 목록
+공연 등록·수정 화면에서 고를 수 있는 템플릿 배치도 목록입니다. 한 공연장에 템플릿 배치도가 여러 개면 여러 줄로 나오고, 템플릿이 없는 공연장은 나오지 않습니다. 공연장 이름순입니다.
+- 요청: 없음
+- 성공: `200` [VenueTemplateSummary](#venuetemplatesummary) 배열 (0건이면 빈 배열)
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함
+
+### `GET /api/venues/templates/{id}` 템플릿 구조
+선택한 템플릿 배치도의 섹터·좌석을 줍니다. 화면에서 복사해 편집하고, 저장은 `POST /api/performances`(M9)에서 합니다. 등급(`gradeKey`)과 좌석 상태는 내려주지 않습니다. 등급은 화면에서 새로 정해 M9로 보냅니다.
+- 경로·쿼리: `id` number 필수 (목록의 `seatLayoutId`)
+- 성공: `200` [VenueTemplate](#venuetemplate)
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 id 또는 템플릿이 아닌 배치도
+- M9 요청 매핑: `venueTemplateId` ← `venueId`, `layout.sourceLayoutId` ← `seatLayoutId`
+
 ---
 
 ## 응답 객체
@@ -176,6 +193,38 @@
   rejectReason: string | null
   reviewedAt: number | null
   createdAt: number
+}
+```
+
+### VenueTemplateSummary
+```ts
+{
+  venueId: number
+  venueName: string
+  venueAddress: string | null
+  venueCapacity: number
+  seatLayoutId: number        // 상세 조회, M9 sourceLayoutId에 사용
+  seatLayoutName: string
+}
+```
+
+### VenueTemplate
+```ts
+{
+  venueId: number
+  venueName: string
+  venueAddress: string | null
+  venueCapacity: number
+  seatLayoutId: number
+  seatLayoutName: string
+  sectors: [                  // 섹터 id 순
+    {
+      sectorName: string
+      seats: [                // 행·열 순
+        { rowNum: string, columnNum: number, seatNumber: string }
+      ]
+    }
+  ]
 }
 ```
 
