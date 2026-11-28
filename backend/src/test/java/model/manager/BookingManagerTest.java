@@ -22,6 +22,7 @@ import common.error.ErrorCode;
 import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
+import model.dao.SeatLayoutDAO;
 import model.dto.BookingHoldResponse;
 
 /**
@@ -36,7 +37,7 @@ public class BookingManagerTest {
     static final List<Long> SEATS = Arrays.asList(367L, 368L, 369L);   // 이 공연의 좌석, 모두 'A' 상태
 
     private final BookingManager bookingManager =
-            new BookingManager(new BookingDAO(), new SeatManager(new BookingSeatDAO()));
+            new BookingManager(new BookingDAO(), new SeatManager(new BookingSeatDAO(), new SeatLayoutDAO()));
 
     // ---------------------------------------------------------------- 선점
 
