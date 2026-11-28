@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.VenueMapper">
+    <resultMap id="venueResultMap" type="model.dto.VenueResponseDTO">
+        <result column="venue_id"       property="venueId"/>
+        <result column="venue_name"     property="venueName"/>
+        <result column="venue_address"  property="venueAddress"/>
+        <result column="venue_capacity" property="venueCapacity"/>
+    </resultMap>
+    <select id="selectVenueList" resultMap="venueResultMap">
+        SELECT venue_id, venue_name, venue_address, venue_capacity
+        FROM venue
+        ORDER BY venue_name
+    </select>
+</mapper>

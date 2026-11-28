@@ -8,33 +8,25 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import model.dto.VenueResponseDTO;
+import model.mapper.VenueMapper;
 
 @Repository
 public class VenueDAO {
     private static final String SELECT_COLUMNS =
             "SELECT venue_id, venue_name, venue_address, venue_capacity FROM venue ";
-    
+
+    private final VenueMapper venueMapper;
+
+    public VenueDAO(VenueMapper venueMapper) {
+        this.venueMapper = venueMapper;
+    }
+
+    // [MyBatis 변환] 이름·반환 타입·throws는 기존과 동일
     public List<VenueResponseDTO> selectVenueList() throws SQLException {
-        String sql = SELECT_COLUMNS + "ORDER BY venue_name";
-        JDBCUtil jdbcUtil = new JDBCUtil(); 
-        jdbcUtil.setSqlAndParameters(sql, null);
-        
-        List<VenueResponseDTO> venueList = new ArrayList<>();
-        
         try {
-            ResultSet rs = jdbcUtil.executeQuery();  
-            
-            while(rs.next()) {
-                venueList.add(mapVenue(rs));
-            }
-            
-            return venueList;
-        }
-        catch (Exception ex) {
+            return venueMapper.selectVenueList();
+        } catch (Exception ex) {
             throw toSQLException("공연장 목록 조회 실패", ex);
-        }
-        finally {
-            jdbcUtil.close();
         }
     }
     
