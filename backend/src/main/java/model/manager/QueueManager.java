@@ -1,0 +1,146 @@
+package model.manager;
+
+import java.security.SecureRandom;
+
+import org.springframework.stereotype.Service;
+
+import common.error.ApiException;
+import common.error.ErrorCode;
+import common.util.AuthCodeImage;
+import model.dao.QueueDAO;
+import model.domain.Queue;
+import model.domain.enums.QueueStatus;
+import model.dto.QueueStatusDTO;
+import model.dto.QueueStatusResponse;
+
+/**
+ * 대기열·인증번호 (M14, M15).
+ * 입장 방식: 동시에 입장 중인 인원이 정원(capacity) 미만이면 순번이 빠른 대기자부터 입장시킨다.
+ * 입장 후 제한 시간 안에 인증하지 못하면 만료되어 정원이 비워진다.
+ */
+@Service
+public class QueueManager {
+    private static final String AUTH_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final int AUTH_CODE_LENGTH = 6;
+
+    private final QueueDAO queueDAO;
+    private final SecureRandom random = new SecureRandom();
+    // 진입·입장 처리를 한 번에 하나씩 처리 (서버 1대 기준)
+    private final Object lock = new Object();
+
+    public QueueManager(QueueDAO queueDAO) {
+        this.queueDAO = queueDAO;
+    }
+
+    /** 대기열 진입. 이미 대기·입장 중이면 기존 순번을 그대로 돌려준다. */
+    public QueueStatusResponse enter(Long memberId, Long performanceId) throws Exception {
+        synchronized (lock) {
+            Queue queue = queueDAO.selectActiveQueue(memberId, performanceId);
+            Long queueId;
+            if (queue == null) {
+                queueId = queueDAO.insertQueue(memberId, performanceId);
+                if (queueId == null) {
+                    throw new ApiException(ErrorCode.INTERNAL_ERROR);
+                }
+            } else {
+                queueId = queue.getQueueId();
+            }
+            refreshQueue(performanceId);
+            return toResponse(queueDAO.selectQueueStatus(queueId));
+        }
+    }
+
+    /** 대기 순번·전체 대기자 수. 대기열에 없거나 만료되었으면 EXPIRED. */
+    public QueueStatusResponse findQueueStatus(Long memberId, Long performanceId) throws Exception {
+        synchronized (lock) {
+            refreshQueue(performanceId);
+            Queue queue = queueDAO.selectActiveQueue(memberId, performanceId);
+            if (queue == null) {
+                return new QueueStatusResponse("EXPIRED", 0, 0);
+            }
+            return toResponse(queueDAO.selectQueueStatus(queue.getQueueId()));
+        }
+    }
+
+    /** 인증번호 발급. 입장 차례가 된 회원만 받을 수 있고, 호출할 때마다 새 코드로 바뀐다. */
+    public String issueAuthCode(Long memberId, Long performanceId) throws Exception {
+        String code = generateAuthCode();
+        synchronized (lock) {
+            Queue queue = requireTurn(memberId, performanceId);
+            if (queueDAO.issueAuthCode(queue.getQueueId(), code) == 0) {
+                throw new ApiException(ErrorCode.ENTRY_REQUIRED);
+            }
+        }
+        return AuthCodeImage.toDataUri(code);
+    }
+
+    /** 인증번호 확인. 틀리면 코드를 폐기해서 재발급을 받아야 다시 시도할 수 있다. */
+    public boolean verify(Long memberId, Long performanceId, String authCode) throws Exception {
+        if (authCode == null || authCode.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST);
+        }
+        synchronized (lock) {
+            Queue queue = requireTurn(memberId, performanceId);
+            boolean matched = queueDAO.verifyAuthCode(queue.getQueueId(), authCode.trim().toUpperCase()) == 1;
+            if (!matched) {
+                queueDAO.issueAuthCode(queue.getQueueId(), null); // 코드 폐기 (NULL이면 어떤 입력도 일치하지 않음)
+            }
+            return matched;
+        }
+    }
+
+    // ---- 테스트에서 바꿀 수 있도록 열어 둔 부분 ----
+
+    protected int capacity() {
+        return 5;
+    }
+
+    protected int turnTimeoutSeconds() {
+        return 120;
+    }
+
+    protected String generateAuthCode() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < AUTH_CODE_LENGTH; i++) {
+            sb.append(AUTH_CODE_CHARS.charAt(random.nextInt(AUTH_CODE_CHARS.length())));
+        }
+        return sb.toString();
+    }
+
+    // ---- 내부 ----
+
+    /** 만료 처리 후, 빈 자리만큼 대기자를 입장시킨다. lock 안에서만 호출. */
+    private void refreshQueue(Long performanceId) throws Exception {
+        queueDAO.expireStaleTurns(performanceId, turnTimeoutSeconds());
+        int free = capacity() - queueDAO.countActiveTurns(performanceId);
+        if (free > 0) {
+            queueDAO.admitWaiting(performanceId, free);
+        }
+    }
+
+    private Queue requireTurn(Long memberId, Long performanceId) throws Exception {
+        refreshQueue(performanceId);
+        Queue queue = queueDAO.selectActiveQueue(memberId, performanceId);
+        if (queue == null) {
+            throw new ApiException(ErrorCode.ENTRY_REQUIRED);
+        }
+        if (queue.getStatus() == QueueStatus.WAITING) {
+            throw new ApiException(ErrorCode.CONFLICT, "아직 입장 차례가 아닙니다.");
+        }
+        return queue;
+    }
+
+    private QueueStatusResponse toResponse(QueueStatusDTO dto) {
+        if (dto == null) {
+            return new QueueStatusResponse("EXPIRED", 0, 0);
+        }
+        switch (dto.getStatus()) {
+            case WAITING:
+                return new QueueStatusResponse("WAITING", dto.getWaitingPosition(), dto.getTotalWaiting());
+            case TURN:
+                return new QueueStatusResponse("ADMITTED", 0, dto.getTotalWaiting());
+            default:
+                return new QueueStatusResponse("EXPIRED", 0, dto.getTotalWaiting());
+        }
+    }
+}
