@@ -54,18 +54,6 @@ public class NotificationDAO {
     }
 
     // 취소표 일정에 해당하는 위시리스트 알림 대상 조회
-    public List<Wishlist> selectWishlistTargets(Long scheduleId, Long sectorId) {
-        JDBCUtil jdbcUtil = new JDBCUtil();
-
-        try {
-            return selectWishlistTargets(jdbcUtil, scheduleId, sectorId);
-        } catch (Exception e) {
-            throw new RuntimeException("위시리스트 알림 대상 조회 실패", e);
-        } finally {
-            jdbcUtil.close();
-        }
-    }
-
     public List<Wishlist> selectWishlistTargets(
             JDBCUtil jdbcUtil, Long scheduleId, Long sectorId) throws Exception {
         List<Wishlist> wishlists = new ArrayList<>();
@@ -207,12 +195,12 @@ public class NotificationDAO {
 
         String sql = "SELECT * FROM NOTIFICATION "
                 + "WHERE MEMBER_ID = ? "
+                + "AND SEND_STATUS = ? "
                 + "ORDER BY CREATED_AT DESC";
 
         try {
-            jdbcUtil.setSqlAndParameters(
-                    sql, new Object[]{memberId});
-
+            jdbcUtil.setSqlAndParameters(sql, new Object[]{memberId, SendStatus.SENT.getCode()});
+            
             ResultSet rs = jdbcUtil.executeQuery();
 
             while (rs.next()) {

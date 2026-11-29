@@ -9,7 +9,7 @@ import common.auth.LoginRequired;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
 import model.manager.NotificationManager;
-import model.domain.Notification;
+import model.dto.NotificationResponse;
 
 @RestController
 public class NotificationController {
@@ -22,8 +22,13 @@ public class NotificationController {
     // 로그인한 회원의 알림 목록을 최신순으로 조회한다.(M32-1)
     @LoginRequired
     @GetMapping("/api/notifications")
-    public List<Notification> getNotifications(HttpServletRequest request) {
+    public List<NotificationResponse> getNotifications(HttpServletRequest request) {
         long memberId = LoginSession.require(request).memberId();
-        return notificationManager.getNotifications(memberId);    
-     }
+
+        return notificationManager.getNotifications(memberId).stream()
+                .map(notification -> new NotificationResponse(
+                        notification.getNotificationId(),
+                        notification.getNotificationType()))
+                .toList();
+    }
 }
