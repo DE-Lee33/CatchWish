@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getAuthCode, getErrorCode, verifyAuthCode } from '../../api/queueApi.ts'
+import { getAuthCode, verifyAuthCode } from '../../api/queueApi.ts'
+import { toApiError } from '../../api/client.ts'
 
 interface Props {
   performanceId: number
@@ -19,7 +20,7 @@ export default function AuthCodeModal({ performanceId, onVerified, onExpired }: 
       setImage(result.authCodeImage)
       setInput('')
     } catch (error) {
-      if (getErrorCode(error) === 'ENTRY_REQUIRED') {
+      if (toApiError(error).code === 'ENTRY_REQUIRED') {
         onExpired()
       } else {
         setMessage('인증번호를 불러오지 못했습니다. 새로고침을 눌러 주세요.')
@@ -42,7 +43,7 @@ export default function AuthCodeModal({ performanceId, onVerified, onExpired }: 
       setMessage('인증번호가 일치하지 않습니다. 새 인증번호를 입력해 주세요.')
       await loadCode()
     } catch (error) {
-      if (getErrorCode(error) === 'ENTRY_REQUIRED') {
+      if (toApiError(error).code === 'ENTRY_REQUIRED') {
         onExpired()
       } else {
         setMessage('인증에 실패했습니다. 다시 시도해 주세요.')

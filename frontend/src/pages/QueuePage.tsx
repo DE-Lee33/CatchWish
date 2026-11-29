@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { enterQueue, getErrorCode, getQueueStatus } from '../api/queueApi.ts'
+import { enterQueue, getQueueStatus } from '../api/queueApi.ts'
+import { toApiError } from '../api/client.ts'
 import type { QueueStatus } from '../api/queueApi.ts'
 import AuthCodeModal from '../components/queue/AuthCodeModal.tsx'
 import WaitingQueueScreen from '../components/queue/WaitingQueueScreen.tsx'
@@ -23,9 +24,9 @@ export default function QueuePage() {
     let timer: number | undefined
 
     const handleError = (error: unknown) => {
-      const code = getErrorCode(error)
+      const code = toApiError(error).code
       if (code === 'AUTH_REQUIRED') {
-        navigate('/login')
+        navigate(`/login?redirect=${encodeURIComponent(`/performances/${id}/queue`)}`)
       } else if (code === 'BOOKING_NOT_OPEN') {
         setMessage('아직 예매가 오픈되지 않았습니다.')
       } else {
