@@ -131,7 +131,7 @@
 - 경로: `performanceId` number 필수
 - 요청: 없음
 - 성공: `200` [QueueStatus](#응답-객체)
-- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전
+- 오류: 없음 (예매 오픈 전 `400 BOOKING_NOT_OPEN`은 M6 머지 후 추가)
 
 ### `GET /api/performances/{performanceId}/queue/status` 대기 순번 확인
 대기열에 없거나 시간이 지났으면 EXPIRED를 돌려줍니다.
