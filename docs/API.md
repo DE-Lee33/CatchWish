@@ -39,6 +39,10 @@
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
+| M14 | POST | `/api/performances/{performanceId}/queue` | 대기열 진입 | 로그인 | 다은 |
+| M14 | GET | `/api/performances/{performanceId}/queue/status` | 대기 순번 확인 | 로그인 | 다은 |
+| M15 | GET | `/api/performances/{performanceId}/queue/auth-code` | 인증번호 발급 | 로그인 | 다은 |
+| M15 | POST | `/api/performances/{performanceId}/queue/verify` | 인증번호 확인 | 로그인 | 다은 |
 
 ---
 
@@ -120,6 +124,33 @@
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
+## QueueController
+
+### `POST /api/performances/{performanceId}/queue` 대기열 진입
+이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다.
+- 경로: `performanceId` number 필수
+- 요청: 없음
+- 성공: `200` [QueueStatus](#응답-객체)
+- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전
+
+### `GET /api/performances/{performanceId}/queue/status` 대기 순번 확인
+대기열에 없거나 시간이 지났으면 EXPIRED를 돌려줍니다.
+- 경로: `performanceId` number 필수
+- 성공: `200` [QueueStatus](#응답-객체)
+
+### `GET /api/performances/{performanceId}/queue/auth-code` 인증번호 발급
+호출할 때마다 새 코드로 바뀝니다.
+- 경로: `performanceId` number 필수
+- 성공: `200` `{ "authCodeImage": string }` (PNG data URI)
+- 오류: `409 CONFLICT` 아직 입장 차례 아님 · `403 ENTRY_REQUIRED` 대기열에 없거나 입장 시간 만료
+
+### `POST /api/performances/{performanceId}/queue/verify` 인증번호 확인
+성공하면 세션에 예매 입장 권한을 15분간 저장합니다. 한 번 확인하면 코드는 폐기됩니다.
+- 경로: `performanceId` number 필수
+- 요청: `{ "authCode": string }`
+- 성공: `200` `{ "verified": boolean }` (불일치는 오류가 아니라 false)
+- 오류: `400 BAD_REQUEST` 빈 값 · `409 CONFLICT` 입장 차례 아님 · `403 ENTRY_REQUIRED` 입장 시간 만료
+
 ---
 
 ## 응답 객체
@@ -176,6 +207,15 @@
   rejectReason: string | null
   reviewedAt: number | null
   createdAt: number
+}
+```
+
+### QueueStatus
+```ts
+{
+  status: "WAITING" | "ADMITTED" | "EXPIRED"
+  position: number      // 대기 중일 때 내 순번(1부터), 아니면 0
+  totalWaiting: number  // 전체 대기자 수
 }
 ```
 
