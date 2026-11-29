@@ -2,14 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { toApiError } from '../api/client.ts'
 import { fetchPerformance, type PerformanceDetail } from '../api/performances.ts'
+import ApprovalStatusBanner from '../components/performance/ApprovalStatusBanner.tsx'
+import BookingButton from '../components/performance/BookingButton.tsx'
 import PerformanceInfo from '../components/performance/PerformanceInfo.tsx'
 import SeatGradePriceTable from '../components/performance/SeatGradePriceTable.tsx'
+
+type Loaded = PerformanceDetail & {
+  // 예매 버튼 상태 기준 시각. 렌더링 중 Date.now()는 그릴 때마다 달라져 응답 받은 시각으로 고정한다 (목록과 같은 방식)
+  loadedAt: number
+}
 
 function PerformanceDetailPage() {
   const { performanceId = '' } = useParams()
 
   // null = 불러오는 중
-  const [detail, setDetail] = useState<PerformanceDetail | null>(null)
+  const [detail, setDetail] = useState<Loaded | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
   // 값이 바뀌면 useEffect가 다시 돌아 상세를 다시 부른다 ("다시 시도" 버튼용)
   const [retryCount, setRetryCount] = useState(0)
@@ -21,7 +28,7 @@ function PerformanceDetailPage() {
       (loaded) => {
         if (ignore) return
         setErrorCode(null)
-        setDetail(loaded)
+        setDetail({ ...loaded, loadedAt: Date.now() })
       },
       (caught: unknown) => {
         if (!ignore) setErrorCode(toApiError(caught).code)
@@ -58,8 +65,11 @@ function PerformanceDetailPage() {
 
   return (
     <section>
+      {/* 미승인 공연은 예매할 수 없으니 버튼 대신 심사 상태를 보여 준다 */}
+      {!detail.performance.approved && <ApprovalStatusBanner performance={detail.performance} />}
       <PerformanceInfo performance={detail.performance} />
       <SeatGradePriceTable gradeList={detail.gradeList} />
+      {detail.performance.approved && <BookingButton performance={detail.performance} now={detail.loadedAt} />}
     </section>
   )
 }
