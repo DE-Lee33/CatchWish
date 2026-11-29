@@ -1,4 +1,4 @@
-package controller.session;
+package common.auth;
 
 import java.time.Duration;
 import java.time.Instant;
