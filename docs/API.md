@@ -43,6 +43,7 @@
 | M14 | GET | `/api/performances/{performanceId}/queue/status` | 대기 순번 확인 | 로그인 | 다은 |
 | M15 | GET | `/api/performances/{performanceId}/queue/auth-code` | 인증번호 발급 | 로그인 | 다은 |
 | M15 | POST | `/api/performances/{performanceId}/queue/verify` | 인증번호 확인 | 로그인 | 다은 |
+| M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 
 ---
 
@@ -151,6 +152,14 @@
 - 성공: `200` `{ "verified": boolean }` (불일치는 오류가 아니라 false)
 - 오류: `400 BAD_REQUEST` 빈 값 · `409 CONFLICT` 입장 차례 아님 · `403 ENTRY_REQUIRED` 입장 시간 만료
 
+## NotificationController
+
+### `GET /api/notifications` 인앱 알림 목록 조회
+로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
+- 요청: 없음
+- 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
+
 ---
 
 ## 응답 객체
@@ -216,6 +225,14 @@
   status: "WAITING" | "ADMITTED" | "EXPIRED"
   position: number      // 대기 중일 때 내 순번(1부터), 아니면 0
   totalWaiting: number  // 전체 대기자 수
+}
+```
+
+### NotificationResponse
+```ts
+{
+  notificationId: number
+  notificationType: string
 }
 ```
 
