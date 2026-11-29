@@ -124,9 +124,9 @@
 ## NotificationController
 
 ### `GET /api/notifications` 인앱 알림 목록 조회
-로그인 세션의 회원 ID를 기준으로 본인의 알림을 등록일 최신순으로 조회합니다.
+로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
 - 요청: 없음
-- 성공: `200` 알림 목록 배열 (알림이 없으면 `[]`)
+- 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 ---
 
@@ -184,6 +184,15 @@
   rejectReason: string | null
   reviewedAt: number | null
   createdAt: number
+}
+```
+
+### NotificationResponse
+
+```ts
+{
+  notificationId: number
+  notificationType: string
 }
 ```
 
