@@ -41,6 +41,8 @@
 | M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
+| M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
+| M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
 
 ---
 
@@ -136,6 +138,27 @@
 - 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 ---
+
+## PresaleCodeController
+
+### `POST /api/performances/{performanceId}/presale/verify` 선예매 코드 인증
+
+해당 공연의 선예매 코드를 검증하고 로그인 회원의 인증 기록을 저장합니다. 유효한 인증 기록이 이미 있으면 기존 기록을 사용합니다.
+
+- 경로·쿼리: `performanceId` number 필수 (공연 ID)
+- 요청: `{ "codeValue": string }` 필수
+- 성공: `204` 응답 본문 없음
+- 오류: `400 BAD_REQUEST` 코드가 비어 있거나 유효하지 않거나 만료됨 · `401 AUTH_REQUIRED` 로그인 안 함
+
+### `GET /api/performances/{performanceId}/presale/status` 선예매 기간 및 인증 상태 조회
+
+공연 상세 화면에서 선예매 기간과 로그인 회원의 유효한 인증 여부를 조회합니다. 비로그인 사용자도 조회할 수 있으며, 이 경우 `verified`는 `false`입니다.
+
+- 경로·쿼리: `performanceId` number 필수 (공연 ID)
+- 요청: 없음
+- 성공: `200` `{ periods: { startAt: number, endAt: number }[], verified: boolean }`
+  - `periods`의 `startAt`과 `endAt`은 밀리초 타임스탬프입니다. 선예매 기간이 없으면 빈 배열을 반환합니다.
+  - `verified`는 해당 공연에 유효한 인증 기록이 있을 때 `true`입니다. 인증 기록이 없거나 만료되었으면 `false`입니다.
 
 ## 응답 객체
 
