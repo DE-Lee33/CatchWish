@@ -7,6 +7,7 @@ import common.error.ErrorCode;
 import model.dao.PresaleCodeDAO;
 import model.domain.CheckAuthCode;
 import model.domain.PresaleCode;
+import java.util.List;
 
 @Service
 public class PresaleCodeManager {
@@ -42,5 +43,15 @@ public class PresaleCodeManager {
         if (presaleCodeDAO.insertVerification(verification) != 1) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "선예매 인증 정보를 저장하지 못했습니다.");
         }
+    }
+
+    public record PresaleStatusResponse(
+            List<PresaleCodeDAO.PresalePeriod> periods,
+            boolean verified) {}
+
+    public PresaleStatusResponse getStatus(long performanceId, Long memberId) {
+        return new PresaleStatusResponse(
+                presaleCodeDAO.selectPeriods(performanceId),
+                memberId != null && presaleCodeDAO.isVerified(memberId, performanceId));
     }
 }

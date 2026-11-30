@@ -3,8 +3,13 @@ package controller;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -21,10 +26,12 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
 import model.manager.PresaleCodeManager;
+import java.util.List;
 
 public class PresaleCodeControllerTest {
     private static final String URL = "/api/performances/{performanceId}/presale/verify";
     private static final String REQUEST_BODY = "{\"codeValue\":\"EARLY01\"}";
+    private static final String STATUS_URL = "/api/performances/{performanceId}/presale/status";
 
     private RecordingPresaleCodeManager manager;
     private MockMvc mockMvc;
@@ -77,6 +84,38 @@ public class PresaleCodeControllerTest {
         assertTrue(manager.called);
         assertEquals("WRONG", manager.codeValue);
     }
+    @Test
+    public void returnsEmptyPresalePeriodsWithoutLogin() throws Exception {
+        String body = mockMvc.perform(get(STATUS_URL, 42L))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode response = new ObjectMapper().readTree(body);
+        JsonNode periods = response.path("periods");
+
+        assertTrue(periods.isArray());
+        assertEquals(0, periods.size());
+        assertEquals(Boolean.FALSE, response.path("verified").booleanValue());
+        assertTrue(response.path("verified").isBoolean());
+        assertEquals(42L, manager.statusPerformanceId);
+        assertNull(manager.statusMemberId);
+    }
+
+    @Test
+    public void returnsVerifiedStatusForLoggedInMember() throws Exception {
+        manager.verified = true;
+
+        String body = mockMvc.perform(get(STATUS_URL, 42L).session(createLoginSession()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode response = new ObjectMapper().readTree(body);
+
+        assertTrue(response.path("verified").isBoolean());
+        assertTrue(response.path("verified").booleanValue());
+        assertEquals(42L, manager.statusPerformanceId);
+        assertEquals(Long.valueOf(7L), manager.statusMemberId);
+    }
 
     private MockHttpSession createLoginSession() {
         MockHttpServletRequest loginRequest = new MockHttpServletRequest();
@@ -91,6 +130,9 @@ public class PresaleCodeControllerTest {
         private long memberId;
         private String codeValue;
         private ApiException failure;
+        private long statusPerformanceId;
+        private Long statusMemberId;
+        private boolean verified;
 
         RecordingPresaleCodeManager() {
             super(null);
@@ -106,6 +148,12 @@ public class PresaleCodeControllerTest {
             if (failure != null) {
                 throw failure;
             }
+        }
+        @Override
+        public PresaleStatusResponse getStatus(long performanceId, Long memberId) {
+            this.statusPerformanceId = performanceId;
+            this.statusMemberId = memberId;
+            return new PresaleStatusResponse(List.of(), memberId != null && verified);
         }
     }
 }

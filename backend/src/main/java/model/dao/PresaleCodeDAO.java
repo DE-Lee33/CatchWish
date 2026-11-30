@@ -279,4 +279,31 @@ public class PresaleCodeDAO {
 
         return code;
     }
+
+    public record PresalePeriod(long startAt, long endAt) {}
+
+    public List<PresalePeriod> selectPeriods(long performanceId) {
+        JDBCUtil jdbc = new JDBCUtil();
+        String sql = "SELECT DISTINCT START_AT, END_AT FROM PRESALE_CODE "
+                + "WHERE PERFORMANCE_ID = ? ORDER BY START_AT, END_AT";
+
+        try {
+            jdbc.setSqlAndParameters(sql, new Object[] { performanceId });
+            List<PresalePeriod> periods = new ArrayList<>();
+
+            try (ResultSet rs = jdbc.executeQuery()) {
+                while (rs.next()) {
+                    periods.add(new PresalePeriod(
+                            rs.getTimestamp("START_AT").getTime(),
+                            rs.getTimestamp("END_AT").getTime()));
+                }
+            }
+
+            return periods;
+        } catch (Exception e) {
+            throw new RuntimeException("선예매 기간 조회 실패", e);
+        } finally {
+            jdbc.close();
+        }
+    }
 }
