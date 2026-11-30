@@ -64,9 +64,16 @@ public class NotificationDAO {
                 + "JOIN CANCELED_TICKET_SCHEDULE c "
                 + "ON w.PERFORMANCE_ID = c.PERFORMANCE_ID "
                 + "WHERE c.CANCELED_TICKET_SCHEDULE_ID = ? "
-                + "AND (w.SECTOR_ID = ? OR w.SECTOR_ID IS NULL)";
+                + "AND (w.SECTOR_ID = ? OR w.SECTOR_ID IS NULL) "
+                + "AND NOT EXISTS ("
+                + "    SELECT 1 FROM NOTIFICATION n "
+                + "    WHERE n.CANCELED_TICKET_SCHEDULE_ID = c.CANCELED_TICKET_SCHEDULE_ID "
+                + "    AND n.WISHLIST_ID = w.WISHLIST_ID "
+                + "    AND n.NOTIFICATION_TYPE = ? "
+                + "    AND n.SEND_STATUS = ?"
+                + ")";
 
-        jdbcUtil.setSqlAndParameters(sql, new Object[]{scheduleId, sectorId});
+        jdbcUtil.setSqlAndParameters(sql, new Object[]{scheduleId, sectorId, "CANCEL", SendStatus.SENT.getCode()});
 
         try (ResultSet rs = jdbcUtil.executeQuery()) {
             while (rs.next()) {
@@ -266,5 +273,20 @@ public class NotificationDAO {
                 rs.wasNull() ? null : scheduleId);
 
         return notification;
+    }
+    public int publishPendingCancelNotification(JDBCUtil tx, long scheduleId, long wishlistId)
+            throws Exception {
+        String sql = "UPDATE NOTIFICATION "
+                + "SET SEND_STATUS = ?, SEND_AT = SYSDATE "
+                + "WHERE CANCELED_TICKET_SCHEDULE_ID = ? "
+                + "AND WISHLIST_ID = ? "
+                + "AND NOTIFICATION_TYPE = ? "
+                + "AND SEND_STATUS = ?";
+
+        tx.setSqlAndParameters(sql, new Object[]{
+                SendStatus.SENT.getCode(), scheduleId, wishlistId,
+                "CANCEL", SendStatus.NOT_SENT.getCode()
+        });
+        return tx.executeUpdate();
     }
 }

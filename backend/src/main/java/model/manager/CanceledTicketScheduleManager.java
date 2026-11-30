@@ -3,6 +3,10 @@ package model.manager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.stereotype.Service;
 
@@ -57,10 +61,9 @@ public class CanceledTicketScheduleManager {
         JDBCUtil jdbcUtil = new JDBCUtil();
 
         try {
-            long scheduleId = scheduleDAO.insertScheduleAndGetId(jdbcUtil, schedule);
-            notificationManager.createCancelTicketNotifications(jdbcUtil, performanceId, scheduleId);
-
-            // 일정과 알림 저장이 모두 성공하면 함께 커밋한다.
+            if (scheduleDAO.insertSchedule(jdbcUtil, schedule) != 1) {
+                throw new SQLException("재오픈 일정을 저장하지 못했습니다.");
+            }
             jdbcUtil.commit();
         } catch (Exception e) {
             try {
@@ -71,6 +74,49 @@ public class CanceledTicketScheduleManager {
             throw e;
         } finally {
             jdbcUtil.close();
+        }
+    }
+    private static final Logger log = LoggerFactory.getLogger(CanceledTicketScheduleManager.class);
+
+    public void publishDueNotifications(int leadMinutes) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        List<CanceledTicketSchedule> schedules;
+        try {
+            schedules = scheduleDAO.selectDueForNotification(jdbcUtil, leadMinutes);
+        } finally {
+            jdbcUtil.close();
+        }
+
+        for (CanceledTicketSchedule schedule : schedules) {
+            publishNotification(schedule, leadMinutes);
+        }
+    }
+
+    private void publishNotification(CanceledTicketSchedule schedule, int leadMinutes) {
+        JDBCUtil tx = new JDBCUtil();
+        long scheduleId = schedule.getCanceledTicketScheduleId();
+
+        try {
+            // 같은 일정을 다른 실행에서 먼저 처리했거나, 재오픈 시각이 지나면 건너뛴다.
+            if (scheduleDAO.markNotificationProcessed(tx, scheduleId, leadMinutes) == 0) {
+                tx.rollback();
+                return;
+            }
+
+            notificationManager.createCancelTicketNotifications(
+                    tx, schedule.getPerformanceId(), scheduleId);
+
+            // 알림과 처리 시각을 함께 저장한다. 대상이 0건이면 처리 시각만 저장된다.
+            tx.commit();
+        } catch (Exception e) {
+            try {
+                tx.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            log.error("취소표 알림 생성 실패 scheduleId={}", scheduleId, e);
+        } finally {
+            tx.close();
         }
     }
 }

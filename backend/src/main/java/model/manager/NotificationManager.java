@@ -29,7 +29,8 @@ public class NotificationManager {
     // 취소 대기 구역에 해당하는 위시리스트에 재오픈 알림을 생성(M28)
     public void createCancelTicketNotifications(
             JDBCUtil jdbcUtil, long performanceId, long scheduleId) throws Exception {
-        List<Long> sectorIds = notificationDAO.selectCancelPendingSectorIds(jdbcUtil, performanceId);
+        List<Long> sectorIds =
+                notificationDAO.selectCancelPendingSectorIds(jdbcUtil, performanceId);
         Set<Long> notifiedWishlistIds = new HashSet<>();
 
         for (Long sectorId : sectorIds) {
@@ -37,19 +38,36 @@ public class NotificationManager {
                     notificationDAO.selectWishlistTargets(jdbcUtil, scheduleId, sectorId);
 
             for (Wishlist wishlist : targets) {
-                // 공연만 찜한 위시리스트는 여러 구역에서 조회될 수 있어 알림을 한 번만 만든다.
-                if (!notifiedWishlistIds.add(wishlist.getWishlistId())) {
+                long wishlistId = wishlist.getWishlistId();
+
+                // 공연 전체 찜은 여러 구역에서 조회돼도 일정당 한 번만 처리한다.
+                if (!notifiedWishlistIds.add(wishlistId)) {
                     continue;
+                }
+
+                int published = notificationDAO.publishPendingCancelNotification(
+                        jdbcUtil, scheduleId, wishlistId);
+
+                if (published == 1) {
+                    continue;
+                }
+                if (published > 1) {
+                    throw new SQLException("같은 위시리스트의 대기 알림이 중복되어 있습니다.");
                 }
 
                 Notification notification = new Notification();
                 notification.setNotificationType("CANCEL");
                 notification.setMemberId(wishlist.getMemberId());
-                notification.setWishlistId(wishlist.getWishlistId());
+                notification.setWishlistId(wishlistId);
                 notification.setCanceledTicketScheduleId(scheduleId);
 
                 if (notificationDAO.insertNotification(jdbcUtil, notification) != 1) {
                     throw new SQLException("취소표 알림을 저장하지 못했습니다.");
+                }
+
+                if (notificationDAO.publishPendingCancelNotification(
+                        jdbcUtil, scheduleId, wishlistId) != 1) {
+                    throw new SQLException("취소표 알림을 발송 완료로 변경하지 못했습니다.");
                 }
             }
         }
