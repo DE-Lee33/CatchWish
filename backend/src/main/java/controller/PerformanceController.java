@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -12,9 +13,11 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import common.auth.LoginMember;
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
+import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceListResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.manager.PerformanceManager;
@@ -35,6 +38,14 @@ public class PerformanceController {
         return new PerformanceListResponse(
                 performanceManager.findPerformanceList(genre, page),
                 performanceManager.countPerformances(genre));
+    }
+
+    // 로그인 없이 부르지만, 미승인 공연은 등록자 본인인지 봐야 해서 세션이 있으면 memberId를 넘긴다
+    @GetMapping("/{performanceId}")
+    public PerformanceDetailResponse detail(@PathVariable long performanceId, HttpServletRequest request)
+            throws Exception {
+        LoginMember loginMember = LoginSession.get(request);
+        return performanceManager.findPerformance(performanceId, loginMember == null ? null : loginMember.memberId());
     }
 
     @LoginRequired

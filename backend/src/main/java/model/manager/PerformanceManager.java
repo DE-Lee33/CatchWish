@@ -17,6 +17,7 @@ import model.dao.PerformanceDAO;
 import model.domain.Performance;
 import model.domain.SeatGrade;
 import model.domain.VenueRentalProof;
+import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.dto.PerformanceRegisterRequest.GradeInput;
 import model.dto.PerformanceRegisterRequest.RentalInput;
@@ -48,6 +49,18 @@ public class PerformanceManager {
 
     public int countPerformances(String genre) throws Exception {
         return performanceDAO.countApproved(genre);
+    }
+
+    // viewerId는 로그인 안 했으면 null
+    public PerformanceDetailResponse findPerformance(long performanceId, Long viewerId) throws Exception {
+        Performance performance = performanceDAO.findById(performanceId);
+        // 심사 중·반려 공연은 등록자 본인만 본다. 남에게는 있다는 것도 숨기려고 403 대신 404
+        boolean visible = performance != null
+                && (performance.isApproved() || (viewerId != null && viewerId == performance.getRegistrantId()));
+        if (!visible) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return new PerformanceDetailResponse(performance, performanceDAO.findGradeList(performanceId));
     }
 
     public long registerPerformance(long registrantId, PerformanceRegisterRequest req,
