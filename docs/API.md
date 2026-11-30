@@ -38,6 +38,7 @@
 | M13 | PUT | `/api/wishlist/{id}/priority` | 우선순위 변경 | 로그인 | 다은 |
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
+| M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
 | M14 | POST | `/api/performances/{performanceId}/queue` | 대기열 진입 | 로그인 | 다은 |
 | M14 | GET | `/api/performances/{performanceId}/queue/status` | 대기 순번 확인 | 로그인 | 다은 |
@@ -115,6 +116,12 @@
 - 경로·쿼리: `genre` string 선택(없거나 비면 전체, 예: `CONCERT`) · `page` number 선택(기본 1)
 - 성공: `200` `{ performanceList: Performance[], totalCount: number }`. totalCount는 이 장르 전체 개수(페이지 수 = ceil(totalCount / 10)). 마지막 페이지를 넘기면 빈 배열
 - 오류: `400 BAD_REQUEST` page가 숫자가 아니거나 1보다 작을 때
+
+### `GET /api/performances/{performanceId}` 공연 상세
+로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
+- 경로·쿼리: `performanceId` number 필수
+- 성공: `200` `{ performance: Performance, gradeList: SeatGrade[] }`. [Performance](#performance), [SeatGrade](#seatgrade). gradeList는 비싼 등급부터
+- 오류: `404 NOT_FOUND` 없는 공연, 또는 미승인 공연을 등록자가 아닌 사람(비로그인 포함)이 볼 때 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ### `POST /api/performances` 공연 등록
 공연 등록(M9)과 좌석 배치(M20)를 **한 번의 요청, 한 트랜잭션**으로 저장합니다. 공연은 심사중(`P`) 상태로 생성되고, 중간에 실패하면 DB는 롤백되고 이미 저장된 파일도 삭제됩니다. 좌석 상태는 항상 `AVAILABLE`로 서버가 고정합니다.
@@ -225,6 +232,16 @@
   status: "WAITING" | "ADMITTED" | "EXPIRED"
   position: number      // 대기 중일 때 내 순번(1부터), 아니면 0
   totalWaiting: number  // 전체 대기자 수
+}
+```
+
+### SeatGrade
+```ts
+{
+  gradeId: number
+  performanceId: number
+  gradeName: string     // 예: "R석"
+  price: number         // 원
 }
 ```
 
