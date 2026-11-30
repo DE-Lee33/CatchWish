@@ -47,6 +47,7 @@ function SeatLayoutEditor({ draft, grades, onChange }: Props) {
     const start = String(form.get(`start-${sector.id}`) ?? '').trim().toUpperCase()
     const rows = Number(form.get(`rows-${sector.id}`))
     const columns = Number(form.get(`columns-${sector.id}`))
+	const startColumn = Number(form.get(`start-column-${sector.id}`))
 
     if (
       !/^[A-Z]$/.test(start) ||
@@ -60,20 +61,50 @@ function SeatLayoutEditor({ draft, grades, onChange }: Props) {
       setError('첫 행은 A~Z, 열 수는 1~50으로 입력하고 마지막 행은 Z 이내로 지정해 주세요.')
       return
     }
+	if (
+	   !Number.isSafeInteger(startColumn) ||
+	   startColumn < 1 ||
+	   !Number.isSafeInteger(startColumn + (columns - 1))
+	 ) {
+	   setError('시작 열에 유효한 양의 정수를 입력해 주세요.')
+	   return
+	 }
 
     // 첫 행이 B이고 행이 2개라면 B행과 C행을 만든다.
     const seats = Array.from({ length: rows }, (_, row) => {
       const rowNum = String.fromCharCode(start.charCodeAt(0) + row)
 
-      return Array.from({ length: columns }, (_, column) => ({
-        rowNum,
-        columnNum: column + 1,
-        seatNumber: `${rowNum}${column + 1}`,
-      }))
-    }).flat()
+      return Array.from({ length: columns }, (_, column) => {
+	        const columnNum = startColumn + column
 
-    updateSector(sector.id, { seats, excluded: [] })
-    setError('')
+	        return {
+	          rowNum,
+	          columnNum,
+	          seatNumber: `${rowNum}${columnNum}`,
+	        }
+	      })
+	    }).flat()
+
+		// 현재 구역은 재생성할 수 있도록 비교에서 제외한다.
+		  const occupiedPositions = new Set(
+		    draft.sectors
+		      .filter((otherSector) => otherSector.id !== sector.id)
+		      .flatMap((otherSector) =>
+		        otherSector.seats.map((seat) => `${seat.rowNum}-${seat.columnNum}`),
+		      ),
+		  )
+
+		  const overlappingSeat = seats.find((seat) =>
+		    occupiedPositions.has(`${seat.rowNum}-${seat.columnNum}`),
+		  )
+
+		  if (overlappingSeat) {
+		    setError(`다른 구역에 ${overlappingSeat.seatNumber} 좌석이 이미 있습니다. 시작 열을 조정해 주세요.`)
+		    return
+		  }
+
+		  updateSector(sector.id, { seats, excluded: [] })
+		  setError('')
   }
 
   async function loadTemplates() {
@@ -222,8 +253,27 @@ function SeatLayoutEditor({ draft, grades, onChange }: Props) {
 
             <label>첫 행 <input name={`start-${sector.id}`} defaultValue="A" maxLength={1} /></label>{' '}
             <label>행 수 <input name={`rows-${sector.id}`} type="number" defaultValue="2" /></label>{' '}
-            <label>열 수 <input name={`columns-${sector.id}`} type="number" defaultValue="4" /></label>{' '}
-
+			<label>
+			  시작 열{' '}
+			  <input
+			    name={`start-column-${sector.id}`}
+			    type="number"
+			    min={1}
+			    step={1}
+			    defaultValue="1"
+			  />
+			</label>{' '}
+			<label>
+			  열 수{' '}
+			  <input
+			    name={`columns-${sector.id}`}
+			    type="number"
+			    min={1}
+			    max={50}
+			    step={1}
+			    defaultValue="4"
+			  />
+			</label>{' '}
             <button type="button" onClick={(event) => generateSeats(event.currentTarget, sector)}>
               좌석 생성
             </button>{' '}

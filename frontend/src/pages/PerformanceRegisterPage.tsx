@@ -35,6 +35,7 @@ function PerformanceRegisterPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
     if (sending.current || performanceId !== null) return
 
     const form = event.currentTarget
@@ -206,7 +207,15 @@ function PerformanceRegisterPage() {
       <h1>공연 등록</h1>
       <p aria-live="polite">{step + 1} / {STEPS.length} · {STEPS[step]}</p>
 
-      <form noValidate onSubmit={handleSubmit}>
+	  <form
+	    noValidate
+	    onSubmit={handleSubmit}
+	    onKeyDown={(event) => {
+	      if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) {
+	        event.preventDefault()
+	      }
+	    }}
+	  >
         <fieldset data-step="0" hidden={step !== 0}>
           <legend>공연 정보</legend>
           <div><label>공연명 <input name="performanceName" required /></label></div>
