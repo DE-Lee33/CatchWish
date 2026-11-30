@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import common.auth.BookingEntrySession;
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
+import common.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.AuthCodeResponse;
 import model.dto.QueueStatusResponse;
@@ -31,14 +32,18 @@ public class QueueController {
     @PostMapping
     public QueueStatusResponse enter(@PathVariable Long performanceId, HttpServletRequest request)
             throws Exception {
-        return queueManager.enter(LoginSession.require(request).memberId(), performanceId);
+        QueueStatusResponse response =
+                queueManager.enter(LoginSession.require(request).memberId(), performanceId);
+        return checkSessionEntry(response, request, performanceId);
     }
 
     // M14 대기 순번 확인
     @GetMapping("/status")
     public QueueStatusResponse status(@PathVariable Long performanceId, HttpServletRequest request)
             throws Exception {
-        return queueManager.findQueueStatus(LoginSession.require(request).memberId(), performanceId);
+        QueueStatusResponse response =
+                queueManager.findQueueStatus(LoginSession.require(request).memberId(), performanceId);
+        return checkSessionEntry(response, request, performanceId);
     }
 
     // M15 인증번호 발급
@@ -60,5 +65,22 @@ public class QueueController {
             BookingEntrySession.grant(request.getSession(), performanceId);
         }
         return new QueueVerifyResponse(verified);
+    }
+
+    /**
+     * DB에는 보안문자 통과(verified)로 남아 있어도 이 세션에 입장 권한이 없으면(재로그인 등)
+     * verified를 false로 내려 화면이 인증 창을 다시 열게 한다. 그대로 두면 좌석 화면에서 권한 오류로 튕긴다.
+     */
+    private QueueStatusResponse checkSessionEntry(QueueStatusResponse response,
+                                                  HttpServletRequest request, Long performanceId) {
+        if (!response.verified()) {
+            return response;
+        }
+        try {
+            BookingEntrySession.require(request.getSession(), performanceId); // 없거나 만료면 ENTRY_REQUIRED
+            return response;
+        } catch (ApiException e) {
+            return new QueueStatusResponse(response.status(), response.position(), response.totalWaiting(), false);
+        }
     }
 }

@@ -1,13 +1,17 @@
 package model.manager;
 
 import java.security.SecureRandom;
+import java.util.Date;
 
 import org.springframework.stereotype.Service;
 
+import common.auth.BookingEntrySession;
 import common.error.ApiException;
 import common.error.ErrorCode;
 import common.util.AuthCodeImage;
+import model.dao.PerformanceDAO;
 import model.dao.QueueDAO;
+import model.domain.Performance;
 import model.domain.Queue;
 import model.domain.enums.QueueStatus;
 import model.dto.QueueStatusDTO;
@@ -15,8 +19,9 @@ import model.dto.QueueStatusResponse;
 
 /**
  * 대기열·인증번호 (M14, M15).
- * 입장 방식: 동시에 입장 중인 인원이 정원(capacity) 미만이면 순번이 빠른 대기자부터 입장시킨다.
- * 입장 후 제한 시간 안에 인증하지 못하면 만료되어 정원이 비워진다.
+ * 입장 방식: 입장(A) 상태인 인원이 정원(capacity) 미만이면 순번이 빠른 대기자부터 입장시킨다.
+ * 보안문자를 확인하기 전에는 turnTimeoutSeconds, 통과한 뒤에는 입장 권한 시간(entrySeconds) 동안 정원을 차지하고,
+ * 그 시간이 지나면 만료되어 정원이 비워진다. 만료된 뒤 다시 예매하려면 줄을 새로 서야 한다.
  */
 @Service
 public class QueueManager {
@@ -24,17 +29,25 @@ public class QueueManager {
     private static final int AUTH_CODE_LENGTH = 6;
 
     private final QueueDAO queueDAO;
+    private final PerformanceDAO performanceDAO;
     private final SecureRandom random = new SecureRandom();
     // 진입·입장 처리를 한 번에 하나씩 처리 (서버 1대 기준)
     private final Object lock = new Object();
 
-    public QueueManager(QueueDAO queueDAO) {
+    public QueueManager(QueueDAO queueDAO, PerformanceDAO performanceDAO) {
         this.queueDAO = queueDAO;
+        this.performanceDAO = performanceDAO;
     }
 
-    /** 대기열 진입. 이미 대기·입장 중이면 기존 순번을 그대로 돌려준다. */
+    /**
+     * 대기열 진입. 이미 대기·입장 중이면 기존 순번을 그대로 돌려준다.
+     * 없는 공연·승인되지 않은 공연은 404, 예매 오픈 전이면 BOOKING_NOT_OPEN.
+     */
     public QueueStatusResponse enter(Long memberId, Long performanceId) throws Exception {
+        requireBookingOpen(performanceId);   // 없는 공연 id가 FK 오류(500)로 번지지 않도록 먼저 확인
         synchronized (lock) {
+            // 입장 권한 시간이 지난 행을 먼저 만료시켜야 옛 입장 행으로 줄 없이 들어오지 못한다
+            refreshQueue(performanceId);
             Queue queue = queueDAO.selectActiveQueue(memberId, performanceId);
             Long queueId;
             if (queue == null) {
@@ -42,11 +55,11 @@ public class QueueManager {
                 if (queueId == null) {
                     throw new ApiException(ErrorCode.INTERNAL_ERROR);
                 }
+                refreshQueue(performanceId);
             } else {
                 queueId = queue.getQueueId();
             }
-            refreshQueue(performanceId);
-            return toResponse(queueDAO.selectQueueStatus(queueId));
+            return toResponse(queueDAO.selectQueueStatus(queueId), queueId);
         }
     }
 
@@ -58,7 +71,7 @@ public class QueueManager {
             if (queue == null) {
                 return new QueueStatusResponse("EXPIRED", 0, 0);
             }
-            return toResponse(queueDAO.selectQueueStatus(queue.getQueueId()));
+            return toResponse(queueDAO.selectQueueStatus(queue.getQueueId()), queue.getQueueId());
         }
     }
 
@@ -95,8 +108,14 @@ public class QueueManager {
         return 5;
     }
 
+    /** 입장했지만 보안문자를 아직 통과하지 못한 사람이 자리를 지킬 수 있는 시간 */
     protected int turnTimeoutSeconds() {
         return 120;
+    }
+
+    /** 보안문자를 통과한 사람이 정원을 차지하는 시간 (세션의 예매 입장 권한 시간과 같게 둔다) */
+    protected int entrySeconds() {
+        return (int) (BookingEntrySession.ENTRY_MINUTES * 60L);
     }
 
     protected String generateAuthCode() {
@@ -109,9 +128,21 @@ public class QueueManager {
 
     // ---- 내부 ----
 
+    /** 승인된 공연이고 예매 오픈 시각이 지났는지 확인한다. */
+    private void requireBookingOpen(Long performanceId) throws Exception {
+        Performance performance = performanceDAO.findById(performanceId);
+        // 없는 공연·심사 중·반려 공연은 대기열 대상이 아니다. 있는지 여부를 숨기려고 404
+        if (performance == null || !performance.isApproved()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        if (performance.getBookingOpenAt().after(new Date())) {
+            throw new ApiException(ErrorCode.BOOKING_NOT_OPEN);
+        }
+    }
+
     /** 만료 처리 후, 빈 자리만큼 대기자를 입장시킨다. lock 안에서만 호출. */
     private void refreshQueue(Long performanceId) throws Exception {
-        queueDAO.expireStaleTurns(performanceId, turnTimeoutSeconds());
+        queueDAO.expireStaleTurns(performanceId, turnTimeoutSeconds(), entrySeconds());
         int free = capacity() - queueDAO.countActiveTurns(performanceId);
         if (free > 0) {
             queueDAO.admitWaiting(performanceId, free);
@@ -130,7 +161,7 @@ public class QueueManager {
         return queue;
     }
 
-    private QueueStatusResponse toResponse(QueueStatusDTO dto) {
+    private QueueStatusResponse toResponse(QueueStatusDTO dto, Long queueId) throws Exception {
         if (dto == null) {
             return new QueueStatusResponse("EXPIRED", 0, 0);
         }
@@ -138,7 +169,8 @@ public class QueueManager {
             case WAITING:
                 return new QueueStatusResponse("WAITING", dto.getWaitingPosition(), dto.getTotalWaiting());
             case TURN:
-                return new QueueStatusResponse("ADMITTED", 0, dto.getTotalWaiting());
+                // 이미 보안문자를 통과한 입장자인지 (QueueDAO.isVerified 사용)
+                return new QueueStatusResponse("ADMITTED", 0, dto.getTotalWaiting(), queueDAO.isVerified(queueId));
             default:
                 return new QueueStatusResponse("EXPIRED", 0, dto.getTotalWaiting());
         }

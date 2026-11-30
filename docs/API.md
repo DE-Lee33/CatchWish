@@ -135,11 +135,11 @@
 ## QueueController
 
 ### `POST /api/performances/{performanceId}/queue` 대기열 진입
-이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다.
+이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다. 입장 후 보안문자 확인 전에는 2분, 확인 후에는 15분이 지나면 만료되어 다시 줄을 서야 합니다.
 - 경로: `performanceId` number 필수
 - 요청: 없음
 - 성공: `200` [QueueStatus](#응답-객체)
-- 오류: 없음 (예매 오픈 전 `400 BOOKING_NOT_OPEN`은 M6 머지 후 추가)
+- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전 · `404 NOT_FOUND` 없는 공연 또는 승인되지 않은 공연
 
 ### `GET /api/performances/{performanceId}/queue/status` 대기 순번 확인
 대기열에 없거나 시간이 지났으면 EXPIRED를 돌려줍니다.
@@ -232,6 +232,7 @@
   status: "WAITING" | "ADMITTED" | "EXPIRED"
   position: number      // 대기 중일 때 내 순번(1부터), 아니면 0
   totalWaiting: number  // 전체 대기자 수
+  verified: boolean     // ADMITTED이고 보안문자를 이미 통과했으면 true (이때는 인증 없이 좌석 화면으로 이동)
 }
 ```
 

@@ -1,6 +1,10 @@
-// QueueStatusResponse.java
 package model.dto;
 
-/** status: WAITING / ADMITTED / EXPIRED, position: 대기 중일 때 내 순번(1부터), 아니면 0 */
-public record QueueStatusResponse(String status, int position, int totalWaiting) {
+/** verified: 보안문자를 이미 통과한 입장 상태인지 (true면 화면이 인증 창 없이 좌석 화면으로 이동) */
+public record QueueStatusResponse(String status, int position, int totalWaiting, boolean verified) {
+
+    /** 인증 여부와 상관없는 응답(대기·만료)용 */
+    public QueueStatusResponse(String status, int position, int totalWaiting) {
+        this(status, position, totalWaiting, false);
+    }
 }
