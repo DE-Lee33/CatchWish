@@ -6,6 +6,7 @@ export interface QueueStatus {
   status: QueueState
   position: number
   totalWaiting: number
+  verified: boolean   // 이미 보안문자를 통과한 입장 상태면 true
 }
 
 export interface AuthCode {
