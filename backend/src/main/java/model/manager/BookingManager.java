@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import common.error.ApiException;
 import common.error.ErrorCode;
@@ -13,7 +14,7 @@ import model.dao.BookingDAO;
 import model.dao.JDBCUtil;
 import model.dto.BookingHoldResponse;
 
-@Component
+@Service
 public class BookingManager {
     private static final Logger log = LoggerFactory.getLogger(BookingManager.class);
 
