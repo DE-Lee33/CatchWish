@@ -4,9 +4,11 @@ import { holdSeats } from '../api/bookings.ts'
 import { toApiError } from '../api/client.ts'
 import { fetchPerformance, type SeatGrade } from '../api/performances.ts'
 import { fetchPerformanceSeats, type PerformanceSeats, type Seat } from '../api/seats.ts'
+import { fetchWishlist, type WishlistItem } from '../api/wishlistApi.ts'
 import SeatLayout from '../components/seat/SeatLayout.tsx'
 import SelectedSeatPanel from '../components/seat/SelectedSeatPanel.tsx'
 import { toSelectedSeatRows, type SelectedSeatRow } from '../components/seat/selectedSeatRows.ts'
+import WishSeatPanel, { type WishSector } from '../components/seat/WishSeatPanel.tsx'
 import type { PaymentState } from './PaymentPage.tsx'
 
 type Loaded = PerformanceSeats & {
@@ -38,6 +40,19 @@ function selectedRows(loaded: Loaded, selection: ReadonlySet<number>): SelectedS
   return toSelectedSeatRows(seats, loaded.sectorList, loaded.gradeList)
 }
 
+// M33 이 공연의 내 위시 구역만, 우선순위 순(순위 없는 위시는 뒤). 구역 없이 공연만 찜한 위시는 표시할 구역이 없어 뺀다
+function wishSectorsOf(wishlist: WishlistItem[], performanceId: number, sectorList: PerformanceSeats['sectorList']): WishSector[] {
+  const sectorById = new Map(sectorList.map((sector) => [sector.sectorId, sector]))
+  return wishlist
+    .map((item) => item.wishlist)
+    .filter((wish) => wish.performanceId === performanceId)
+    .sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
+    .flatMap((wish) => {
+      const sector = wish.sectorId === null ? undefined : sectorById.get(wish.sectorId)
+      return sector ? [{ sector, priority: wish.priority }] : []
+    })
+}
+
 function SeatSelectPage() {
   const { performanceId = '' } = useParams()
   const location = useLocation()
@@ -54,6 +69,8 @@ function SeatSelectPage() {
   // 선점 요청 중에는 버튼을 막아 연타해도 요청이 한 번만 간다
   const [holding, setHolding] = useState(false)
   const [holdError, setHoldError] = useState<string | null>(null)
+  // M33 내 위시 목록. 위시는 덧붙이는 표시라 못 불러와도 좌석 선택은 그대로 되게 따로 받는다
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([])
 
   useEffect(() => {
     // 응답이 오기 전에 화면을 떠나면 늦게 온 응답은 버린다
@@ -78,6 +95,20 @@ function SeatSelectPage() {
       ignore = true
     }
   }, [performanceId, retryCount])
+
+  useEffect(() => {
+    let ignore = false
+    fetchWishlist().then(
+      (items) => {
+        if (!ignore) setWishlist(items)
+      },
+      // 실패하면 위시 표시만 없는 화면이 된다. 좌석 선택에 필요한 정보가 아니라 오류로 막지 않는다
+      () => {},
+    )
+    return () => {
+      ignore = true
+    }
+  }, [])
 
   // 좌석 상태만 다시 받아 기존 데이터에 합친다. 공연 상세(최대 매수·등급)는 바뀌지 않아 다시 안 받는다
   // 폴링과 선점 실패(409) 둘 다 쓴다. isCurrent가 false면 그사이 다른 공연으로 옮겼거나 화면을 떠난 것이라 응답을 버린다
@@ -210,6 +241,7 @@ function SeatSelectPage() {
 
   const selection = availableSelection(loaded.seatList, selectedSeatIds)
   const remaining = remainingTickets(loaded)
+  const wishSectors = wishSectorsOf(wishlist, Number(performanceId), loaded.sectorList)
   const lostCount = selectedSeatIds.size - selection.size
 
   return (
@@ -229,7 +261,12 @@ function SeatSelectPage() {
       {/* 좌석 맵은 남은 너비를 다 쓰고(화면에 맞춤 계산 기준), 패널은 오른쪽에 고정 너비로 둔다 */}
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <SeatLayout seatList={loaded.seatList} selectedSeatIds={selection} onSelect={toggleSeat} />
+          <SeatLayout
+            seatList={loaded.seatList}
+            selectedSeatIds={selection}
+            onSelect={toggleSeat}
+            wishSectorIds={new Set(wishSectors.map(({ sector }) => sector.sectorId))}
+          />
         </div>
         <div style={{ width: 260, flexShrink: 0 }}>
           <SelectedSeatPanel
@@ -238,6 +275,7 @@ function SeatSelectPage() {
             onHold={handleHold}
             holding={holding}
           />
+          <WishSeatPanel wishSectors={wishSectors} />
         </div>
       </div>
     </section>
