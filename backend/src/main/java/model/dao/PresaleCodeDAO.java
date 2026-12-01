@@ -9,9 +9,15 @@ import org.springframework.stereotype.Repository;
 
 import model.domain.CheckAuthCode;
 import model.domain.PresaleCode;
+import model.mapper.PresaleCodeMapper;
 
 @Repository
 public class PresaleCodeDAO {
+    private final PresaleCodeMapper presaleCodeMapper;
+
+    public PresaleCodeDAO(PresaleCodeMapper presaleCodeMapper) {
+        this.presaleCodeMapper = presaleCodeMapper;
+    }
     // 선예매 코드 등록
     public int insertPresaleCode(PresaleCode code) {
         JDBCUtil jdbcUtil = new JDBCUtil();
@@ -282,28 +288,16 @@ public class PresaleCodeDAO {
 
     public record PresalePeriod(long startAt, long endAt) {}
 
+    // MyBatis로 조회한 시작·종료 시각을 기존 API 응답 형식인 밀리초로 변환한다.
     public List<PresalePeriod> selectPeriods(long performanceId) {
-        JDBCUtil jdbc = new JDBCUtil();
-        String sql = "SELECT DISTINCT START_AT, END_AT FROM PRESALE_CODE "
-                + "WHERE PERFORMANCE_ID = ? ORDER BY START_AT, END_AT";
-
         try {
-            jdbc.setSqlAndParameters(sql, new Object[] { performanceId });
-            List<PresalePeriod> periods = new ArrayList<>();
-
-            try (ResultSet rs = jdbc.executeQuery()) {
-                while (rs.next()) {
-                    periods.add(new PresalePeriod(
-                            rs.getTimestamp("START_AT").getTime(),
-                            rs.getTimestamp("END_AT").getTime()));
-                }
-            }
-
-            return periods;
-        } catch (Exception e) {
+            return presaleCodeMapper.selectPeriods(performanceId).stream()
+                    .map(row -> new PresalePeriod(
+                            row.startAt().getTime(),
+                            row.endAt().getTime()))
+                    .toList();
+        } catch (RuntimeException e) {
             throw new RuntimeException("선예매 기간 조회 실패", e);
-        } finally {
-            jdbc.close();
         }
     }
 }

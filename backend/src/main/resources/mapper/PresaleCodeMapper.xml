@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.PresaleCodeMapper">
+
+  <resultMap id="periodRowMap" type="model.mapper.PresaleCodeMapper$PeriodRow">
+    <constructor>
+      <arg column="START_AT" javaType="java.sql.Timestamp"/>
+      <arg column="END_AT" javaType="java.sql.Timestamp"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 같은 시작·종료 시각을 가진 선예매 코드가 여러 개면 기간은 한 번만 반환한다. -->
+  <select id="selectPeriods" resultMap="periodRowMap">
+    SELECT DISTINCT START_AT, END_AT
+      FROM PRESALE_CODE
+     WHERE PERFORMANCE_ID = #{performanceId}
+     ORDER BY START_AT, END_AT
+  </select>
+</mapper>

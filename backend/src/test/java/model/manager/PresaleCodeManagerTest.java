@@ -103,6 +103,11 @@ public class PresaleCodeManagerTest {
         private int codeLookupCount;
         private int insertResult = 1;
         private CheckAuthCode savedVerification;
+        TestPresaleCodeDAO() {
+            super(performanceId -> {
+                throw new AssertionError("코드 인증 테스트에서 기간 조회가 호출됐습니다.");
+            });
+        }
 
         @Override
         public PresaleCode selectValidCode(Long performanceId, String codeValue) {

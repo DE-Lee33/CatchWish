@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
+
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.Date;
@@ -15,15 +16,18 @@ import java.util.UUID;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mybatis.spring.SqlSessionTemplate;
 
 import model.domain.CheckAuthCode;
 import model.domain.Performance;
 import model.domain.PresaleCode;
+import controller.config.MyBatisConfig;
+import model.mapper.PresaleCodeMapper;
 
 public class PresaleCodeDAOTest {
     private static final long DAY = 24L * 60 * 60 * 1000;
 
-    private final PresaleCodeDAO dao = new PresaleCodeDAO();
+    private PresaleCodeDAO dao;
 
     private long memberId;
     private long performanceId;
@@ -32,6 +36,11 @@ public class PresaleCodeDAOTest {
     @Before
     public void setUp() throws Exception {
         assumeTrue("db.properties를 만들어주세요", getClass().getClassLoader().getResource("db.properties") != null);
+
+        MyBatisConfig config = new MyBatisConfig();
+        SqlSessionTemplate session = new SqlSessionTemplate(
+                config.sqlSessionFactory(config.dataSource()));
+        dao = new PresaleCodeDAO(session.getMapper(PresaleCodeMapper.class));
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         insertTestMember("t_presale_" + suffix);
@@ -117,6 +126,20 @@ public class PresaleCodeDAOTest {
         assertFalse(dao.isVerified(memberId, performanceId));
         assertEquals(1, dao.insertVerification(auth));
         assertTrue(dao.isVerified(memberId, performanceId));
+    }
+    @Test
+    public void selectPeriodsReturnsSavedPeriodInMilliseconds() {
+        assertTrue(dao.selectPeriods(performanceId).isEmpty());
+
+        assertEquals(1, dao.insertPresaleCode(newPresaleCode("EARLY01")));
+        PresaleCode saved = dao.selectValidCode(performanceId, "EARLY01");
+        assertNotNull(saved);
+
+        // MyBatis로 조회한 시각이 기존 JDBC 조회 결과와 같은 밀리초 값인지 확인한다.
+        var periods = dao.selectPeriods(performanceId);
+        assertEquals(1, periods.size());
+        assertEquals(saved.getStartAt().getTime(), periods.get(0).startAt());
+        assertEquals(saved.getEndAt().getTime(), periods.get(0).endAt());
     }
 
     @After
