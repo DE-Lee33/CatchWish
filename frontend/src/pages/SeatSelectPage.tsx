@@ -2,11 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { toApiError } from '../api/client.ts'
 import { fetchPerformance } from '../api/performances.ts'
-import { fetchPerformanceSeats, type PerformanceSeats } from '../api/seats.ts'
+import { fetchPerformanceSeats, type PerformanceSeats, type Seat } from '../api/seats.ts'
 import SeatLayout from '../components/seat/SeatLayout.tsx'
 
 type Loaded = PerformanceSeats & {
   maxTicketsPerMember: number
+}
+
+// M25 다른 사람이 선점·예매한 좌석이 회색으로 바뀌는 주기. 서버 처리 약 0.25초라 3초면 부담이 작다
+// ponytail: 매번 좌석 전체를 받는다. 동시 접속이 많아지면 바뀐 좌석만 주는 API로 바꾼다 (DECISIONS "갱신 방식")
+const POLL_INTERVAL_MS = 3000
+
+// 선택해 둔 좌석이라도 지금 예매 가능(A)한 것만 선택으로 본다. 그사이 남이 선점한 좌석은 여기서 빠진다
+function availableSelection(seatList: Seat[], selectedSeatIds: ReadonlySet<number>): Set<number> {
+  const availableIds = new Set(seatList.filter((seat) => seat.seatStatus === 'A').map((seat) => seat.seatId))
+  return new Set([...selectedSeatIds].filter((seatId) => availableIds.has(seatId)))
 }
 
 function SeatSelectPage() {
@@ -41,6 +51,40 @@ function SeatSelectPage() {
     }
   }, [performanceId, retryCount])
 
+  // 처음 불러오기가 끝난 뒤부터 주기적으로 좌석 상태만 다시 받는다. 받는 동안에도 화면은 이전 좌석을 그대로 보여 준다
+  const ready = loaded !== null
+  useEffect(() => {
+    if (!ready) return
+    let stopped = false
+    // 서버가 느려 앞 요청이 아직 안 끝났으면 요청이 쌓이지 않게 이번 차례는 건너뛴다
+    let inFlight = false
+    const timer = window.setInterval(() => {
+      // 다른 탭을 보고 있으면 아무도 안 보는 화면이라 서버에 묻지 않는다
+      if (inFlight || document.hidden) return
+      inFlight = true
+      fetchPerformanceSeats(performanceId)
+        .then(
+          (seats) => {
+            if (!stopped) setLoaded((previous) => previous && { ...previous, ...seats })
+          },
+          (caught: unknown) => {
+            const code = toApiError(caught).code
+            // 머무는 동안 입장 권한 15분이 지났거나 세션이 끊기면 위의 분기가 대기열·로그인으로 보낸다
+            // 그 밖의 오류(일시적인 연결 실패 등)는 화면을 그대로 두고 다음 차례에 다시 묻는다
+            if (!stopped && (code === 'ENTRY_REQUIRED' || code === 'AUTH_REQUIRED')) setErrorCode(code)
+          },
+        )
+        .finally(() => {
+          inFlight = false
+        })
+    }, POLL_INTERVAL_MS)
+    // 화면을 떠나면 타이머를 멈추고, 이미 보낸 요청의 응답은 버린다
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
+  }, [performanceId, ready])
+
   function retry() {
     setErrorCode(null)
     setRetryCount((count) => count + 1)
@@ -49,7 +93,8 @@ function SeatSelectPage() {
   // 이미 예매한 매수는 화면이 모른다. 그것까지 더한 최종 검사는 서버 선점 API(#39)가 한다
   function toggleSeat(seatId: number) {
     if (!loaded) return
-    const next = new Set(selectedSeatIds)
+    // 선점당해 빠진 좌석은 다음 클릭 때 선택 목록에서도 정리된다
+    const next = availableSelection(loaded.seatList, selectedSeatIds)
     if (next.has(seatId)) {
       next.delete(seatId)
     } else if (next.size >= loaded.maxTicketsPerMember) {
@@ -90,14 +135,18 @@ function SeatSelectPage() {
   }
   if (!loaded) return <p>불러오는 중...</p>
 
+  const selection = availableSelection(loaded.seatList, selectedSeatIds)
+  const lostCount = selectedSeatIds.size - selection.size
+
   return (
     <section>
       <h1>좌석 선택</h1>
       <p>
-        선택 {selectedSeatIds.size} / 최대 {loaded.maxTicketsPerMember}석
+        선택 {selection.size} / 최대 {loaded.maxTicketsPerMember}석
       </p>
       {limitReached && <p role="alert">1인당 최대 {loaded.maxTicketsPerMember}석까지 선택할 수 있습니다.</p>}
-      <SeatLayout seatList={loaded.seatList} selectedSeatIds={selectedSeatIds} onSelect={toggleSeat} />
+      {lostCount > 0 && <p role="alert">선택한 좌석 중 {lostCount}석이 다른 사람에게 선점되어 선택에서 뺐습니다.</p>}
+      <SeatLayout seatList={loaded.seatList} selectedSeatIds={selection} onSelect={toggleSeat} />
     </section>
   )
 }
