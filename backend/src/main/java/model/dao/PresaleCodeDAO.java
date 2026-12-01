@@ -286,16 +286,9 @@ public class PresaleCodeDAO {
         return code;
     }
 
-    public record PresalePeriod(long startAt, long endAt) {}
-
-    // MyBatis로 조회한 시작·종료 시각을 기존 API 응답 형식인 밀리초로 변환한다.
-    public List<PresalePeriod> selectPeriods(long performanceId) {
+    public List<PresaleCodeMapper.PeriodRow> selectPeriods(long performanceId) {
         try {
-            return presaleCodeMapper.selectPeriods(performanceId).stream()
-                    .map(row -> new PresalePeriod(
-                            row.startAt().getTime(),
-                            row.endAt().getTime()))
-                    .toList();
+            return presaleCodeMapper.selectPeriods(performanceId);
         } catch (RuntimeException e) {
             throw new RuntimeException("선예매 기간 조회 실패", e);
         }

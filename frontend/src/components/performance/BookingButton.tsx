@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router'
 import { useEffect, useState } from 'react'
 import client from '../../api/client.ts'
 import type { Performance } from '../../api/performances.ts'
-import PresaleVerifyModal from '../PresaleVerifyModal.tsx'
+import PresaleCodeModal from './PresaleCodeModal.tsx'
 import { useAuth } from '../auth/AuthContext.ts'
 import { formatDateTime } from './formatDateTime.ts'
 
@@ -109,11 +109,11 @@ function BookingButton({ performance, now }: BookingButtonProps) {
 	      )}
 
 	      {member && presaleActive && !status?.verified && openModalKey === statusKey && (
-	        <PresaleVerifyModal
-	          key={statusKey}
-	          performanceId={performanceId}
-	          onClose={() => setOpenModalKey(null)}
-	        />
+			<PresaleCodeModal
+			  key={statusKey}
+			  performanceId={performanceId}
+			  onClose={() => setOpenModalKey(null)}
+			/>
 	      )}
 	    </>
 	)

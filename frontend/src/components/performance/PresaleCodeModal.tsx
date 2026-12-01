@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import client, { toApiError } from '../api/client.ts'
+import client, { toApiError } from '../../api/client.ts'
 
 type Props = {
   performanceId: string
   onClose: () => void
 }
 
-export default function PresaleVerifyModal({ performanceId, onClose }: Props) {
+export default function PresaleCodeModal({ performanceId, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
   const [codeValue, setCodeValue] = useState('')

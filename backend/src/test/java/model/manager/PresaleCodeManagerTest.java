@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.sql.Timestamp;
+import java.util.List;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -16,6 +17,7 @@ import common.error.ErrorCode;
 import model.dao.PresaleCodeDAO;
 import model.domain.CheckAuthCode;
 import model.domain.PresaleCode;
+import model.mapper.PresaleCodeMapper;
 
 public class PresaleCodeManagerTest {
     private static final long PERFORMANCE_ID = 42L;
@@ -81,6 +83,27 @@ public class PresaleCodeManagerTest {
 
         assertError(ErrorCode.INTERNAL_ERROR, VALID_CODE);
     }
+    @Test
+    public void guestStatusSkipsVerificationLookup() {
+        var response = manager.getStatus(PERFORMANCE_ID, null);
+
+        assertEquals(false, response.verified());
+        assertEquals(0, dao.verificationLookupCount);
+        assertEquals(1, response.periods().size());
+        assertEquals(Timestamp.valueOf("2030-01-01 19:00:00").getTime(),
+                response.periods().get(0).startAt());
+        assertEquals(CODE_END_AT.getTime(), response.periods().get(0).endAt());
+    }
+
+    @Test
+    public void loggedInStatusReflectsVerificationLookup() {
+        assertEquals(false, manager.getStatus(PERFORMANCE_ID, MEMBER_ID).verified());
+
+        dao.alreadyVerified = true;
+
+        assertTrue(manager.getStatus(PERFORMANCE_ID, MEMBER_ID).verified());
+        assertEquals(2, dao.verificationLookupCount);
+    }
 
     private void setUpValidCode() {
         PresaleCode code = new PresaleCode();
@@ -101,12 +124,19 @@ public class PresaleCodeManagerTest {
         private PresaleCode validCode;
         private boolean alreadyVerified;
         private int codeLookupCount;
+        private int verificationLookupCount;
         private int insertResult = 1;
         private CheckAuthCode savedVerification;
+
         TestPresaleCodeDAO() {
-            super(performanceId -> {
-                throw new AssertionError("코드 인증 테스트에서 기간 조회가 호출됐습니다.");
-            });
+            super(performanceId -> List.of());
+        }
+
+        @Override
+        public List<PresaleCodeMapper.PeriodRow> selectPeriods(long performanceId) {
+            assertEquals(PERFORMANCE_ID, performanceId);
+            return List.of(new PresaleCodeMapper.PeriodRow(
+                    Timestamp.valueOf("2030-01-01 19:00:00"), CODE_END_AT));
         }
 
         @Override
@@ -118,6 +148,7 @@ public class PresaleCodeManagerTest {
 
         @Override
         public boolean isVerified(Long memberId, Long performanceId) {
+            verificationLookupCount++;
             assertEquals(Long.valueOf(MEMBER_ID), memberId);
             assertEquals(Long.valueOf(PERFORMANCE_ID), performanceId);
             return alreadyVerified;

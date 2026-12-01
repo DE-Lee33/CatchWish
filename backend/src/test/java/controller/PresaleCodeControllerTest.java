@@ -26,6 +26,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
 import model.manager.PresaleCodeManager;
+import model.dto.PresaleStatusResponse;
 import java.util.List;
 
 public class PresaleCodeControllerTest {

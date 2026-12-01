@@ -16,7 +16,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import model.manager.PresaleCodeManager;
-import model.manager.PresaleCodeManager.PresaleStatusResponse;
+import model.dto.PresaleStatusResponse;
 
 @RestController
 public class PresaleCodeController {

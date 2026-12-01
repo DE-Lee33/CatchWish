@@ -7,6 +7,8 @@ import common.error.ErrorCode;
 import model.dao.PresaleCodeDAO;
 import model.domain.CheckAuthCode;
 import model.domain.PresaleCode;
+import model.dto.PresalePeriod;
+import model.dto.PresaleStatusResponse;
 import java.util.List;
 
 @Service
@@ -45,13 +47,14 @@ public class PresaleCodeManager {
         }
     }
 
-    public record PresaleStatusResponse(
-            List<PresaleCodeDAO.PresalePeriod> periods,
-            boolean verified) {}
-
     public PresaleStatusResponse getStatus(long performanceId, Long memberId) {
-        return new PresaleStatusResponse(
-                presaleCodeDAO.selectPeriods(performanceId),
-                memberId != null && presaleCodeDAO.isVerified(memberId, performanceId));
+        // 조회한 시작·종료 시각을 API 응답 형식인 밀리초로 변환한다.
+        List<PresalePeriod> periods = presaleCodeDAO.selectPeriods(performanceId).stream()
+                .map(row -> new PresalePeriod(row.startAt().getTime(), row.endAt().getTime()))
+                .toList();
+
+        // 비로그인 사용자는 인증 기록을 조회하지 않고 false를 반환한다.
+        boolean verified = memberId != null && presaleCodeDAO.isVerified(memberId, performanceId);
+        return new PresaleStatusResponse(periods, verified);
     }
 }
