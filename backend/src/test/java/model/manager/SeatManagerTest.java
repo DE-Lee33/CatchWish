@@ -39,6 +39,10 @@ public class SeatManagerTest {
 		long requestedLayoutId;
 		List<SectorAvailabilityDTO> sectorList = List.of(new SectorAvailabilityDTO(1L, "A구역", 10, 8));
 		List<Seat> seatList = List.of(new Seat());
+		
+		private FakeSeatDAO() {
+		    super(null);
+		}
 
 		@Override
 		public List<SectorAvailabilityDTO> selectSectorAvailability(long seatLayoutId) {

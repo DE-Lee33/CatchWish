@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.VenueMapper">
+
+    <resultMap id="venueResultMap" type="model.dto.VenueResponseDTO">
+        <result column="venue_id"       property="venueId"/>
+        <result column="venue_name"     property="venueName"/>
+        <result column="venue_address"  property="venueAddress"/>
+        <result column="venue_capacity" property="venueCapacity"/>
+    </resultMap>
+    
+    <select id="selectVenueList" resultMap="venueResultMap">
+        SELECT venue_id, venue_name, venue_address, venue_capacity
+        FROM venue
+        ORDER BY venue_name
+    </select>
+    
+    <resultMap id="templateResultMap" type="model.dto.VenueTemplateSummaryDTO">
+        <result column="venue_id"         property="venueId"/>
+        <result column="venue_name"       property="venueName"/>
+        <result column="venue_address"    property="venueAddress"/>
+        <result column="venue_capacity"   property="venueCapacity"/>
+        <result column="seat_layout_id"   property="seatLayoutId"/>
+        <result column="seat_layout_name" property="seatLayoutName"/>
+    </resultMap>
+
+    <!-- 템플릿(IS_TEMPLATE='Y') 배치도가 있는 공연장만. 배치도마다 한 줄 -->
+    <select id="selectTemplateList" resultMap="templateResultMap">
+        SELECT v.venue_id, v.venue_name, v.venue_address, v.venue_capacity,
+               sl.seat_layout_id, sl.seat_layout_name
+        FROM venue v
+        JOIN seat_layout sl ON sl.venue_id = v.venue_id
+        WHERE sl.is_template = 'Y'
+        ORDER BY v.venue_name, sl.seat_layout_name, sl.seat_layout_id
+    </select>
+
+    <!-- 템플릿이 아닌 배치도 id는 조회되지 않는다 (공연 전용 배치도 노출 방지) -->
+    <select id="selectTemplateById" resultMap="templateResultMap">
+        SELECT v.venue_id, v.venue_name, v.venue_address, v.venue_capacity,
+               sl.seat_layout_id, sl.seat_layout_name
+        FROM venue v
+        JOIN seat_layout sl ON sl.venue_id = v.venue_id
+        WHERE sl.is_template = 'Y'
+          AND sl.seat_layout_id = #{seatLayoutId}
+    </select>
+    
+</mapper>

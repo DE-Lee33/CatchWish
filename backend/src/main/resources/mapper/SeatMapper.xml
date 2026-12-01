@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.SeatMapper">
+    <resultMap id="seatResultMap" type="model.domain.Seat">
+        <result column="seat_id"        property="seatId"/>
+        <result column="seat_layout_id" property="seatLayoutId"/>
+        <result column="sector_id"      property="sectorId"/>
+        <result column="row_num"        property="rowNum"/>
+        <result column="column_num"     property="columnNum"/>
+        <result column="seat_number"    property="seatNumber"/>
+        <!-- 1글자 코드 → SeatStatus는 전역 CodeEnumTypeHandler가 처리 -->
+        <result column="seat_status"    property="seatStatus"/>
+    </resultMap>
+    <select id="selectSeatsByLayoutId" resultMap="seatResultMap">
+        SELECT seat_id, seat_layout_id, sector_id,
+               row_num, column_num, seat_number, seat_status
+        FROM seat
+        WHERE seat_layout_id = #{seatLayoutId}
+        ORDER BY sector_id, row_num, column_num
+    </select>
+</mapper>

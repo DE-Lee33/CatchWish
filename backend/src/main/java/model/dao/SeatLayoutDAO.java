@@ -8,42 +8,23 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import model.dto.SeatLayoutResponseDTO;
+import model.mapper.SeatLayoutMapper;
 import model.domain.enums.SeatStatus;
 
 @Repository
 public class SeatLayoutDAO {
+    private final SeatLayoutMapper seatLayoutMapper;
+
+    public SeatLayoutDAO(SeatLayoutMapper seatLayoutMapper) {
+        this.seatLayoutMapper = seatLayoutMapper;
+    }
+
+    // [MyBatis 변환] 이름·반환 타입·throws는 기존과 동일
     public List<SeatLayoutResponseDTO> selectLayoutWithSectors(long seatLayoutId) throws SQLException {
-        String sql = "SELECT sl.seat_layout_id, sl.venue_id, sl.seat_layout_name, sl.is_template, s.sector_id, s.sector_name "
-                   + "FROM seat_layout sl JOIN sector s ON sl.seat_layout_id = s.seat_layout_id "
-                   + "WHERE s.seat_layout_id = ?";
-        
-        JDBCUtil jdbcUtil = new JDBCUtil();  
-        jdbcUtil.setSqlAndParameters(sql, new Object[] { seatLayoutId });
-        
-        List<SeatLayoutResponseDTO> list = new ArrayList<>();
-        
         try {
-            ResultSet rs = jdbcUtil.executeQuery();  
-            
-            while(rs.next()) {
-                SeatLayoutResponseDTO dto = new SeatLayoutResponseDTO();
-                
-                dto.setSeatLayoutId(rs.getLong("seat_layout_id"));
-                dto.setVenueId(rs.getLong("venue_id"));
-                dto.setSeatLayoutName(rs.getString("seat_layout_name"));
-                dto.setIsTemplate("Y".equals(rs.getString("is_template")));                dto.setSectorId(rs.getLong("sector_id"));
-                dto.setSectorName(rs.getString("sector_name"));
-                
-                list.add(dto);
-            }
-            
-            return list;
-        }
-        catch(Exception ex) {
+            return seatLayoutMapper.selectLayoutWithSectors(seatLayoutId);
+        } catch (Exception ex) {
             throw toSQLException("좌석 템플릿 구조 조회 실패", ex);
-        }
-        finally {
-            jdbcUtil.close();
         }
     }
     
