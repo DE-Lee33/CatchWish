@@ -1,29 +1,36 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { toApiError } from '../api/client.ts'
+import { fetchPerformance } from '../api/performances.ts'
 import { fetchPerformanceSeats, type PerformanceSeats } from '../api/seats.ts'
 import SeatLayout from '../components/seat/SeatLayout.tsx'
+
+type Loaded = PerformanceSeats & {
+  maxTicketsPerMember: number
+}
 
 function SeatSelectPage() {
   const { performanceId = '' } = useParams()
   const location = useLocation()
 
   // null = 불러오는 중
-  const [seats, setSeats] = useState<PerformanceSeats | null>(null)
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [errorCode, setErrorCode] = useState<string | null>(null)
   // 값이 바뀌면 useEffect가 다시 돌아 좌석을 다시 부른다 ("다시 시도" 버튼용)
   const [retryCount, setRetryCount] = useState(0)
   // 선택은 화면에만 있다. 서버 선점(M22)은 선택 좌석 패널 단위에서 붙인다
   const [selectedSeatIds, setSelectedSeatIds] = useState<ReadonlySet<number>>(new Set())
+  const [limitReached, setLimitReached] = useState(false)
 
   useEffect(() => {
     // 응답이 오기 전에 화면을 떠나면 늦게 온 응답은 버린다
     let ignore = false
-    fetchPerformanceSeats(performanceId).then(
-      (loaded) => {
+    // 1인 최대 매수는 좌석 응답에 없어서 공연 상세에서 가져온다 (DECISIONS "화면 매수 제한")
+    Promise.all([fetchPerformanceSeats(performanceId), fetchPerformance(performanceId)]).then(
+      ([seats, detail]) => {
         if (ignore) return
         setErrorCode(null)
-        setSeats(loaded)
+        setLoaded({ ...seats, maxTicketsPerMember: detail.performance.maxTicketsPerMember })
       },
       (caught: unknown) => {
         if (!ignore) setErrorCode(toApiError(caught).code)
@@ -39,13 +46,20 @@ function SeatSelectPage() {
     setRetryCount((count) => count + 1)
   }
 
+  // 이미 예매한 매수는 화면이 모른다. 그것까지 더한 최종 검사는 서버 선점 API(#39)가 한다
   function toggleSeat(seatId: number) {
-    setSelectedSeatIds((previous) => {
-      const next = new Set(previous)
-      if (next.has(seatId)) next.delete(seatId)
-      else next.add(seatId)
-      return next
-    })
+    if (!loaded) return
+    const next = new Set(selectedSeatIds)
+    if (next.has(seatId)) {
+      next.delete(seatId)
+    } else if (next.size >= loaded.maxTicketsPerMember) {
+      setLimitReached(true)
+      return
+    } else {
+      next.add(seatId)
+    }
+    setLimitReached(false)
+    setSelectedSeatIds(next)
   }
 
   // 로그인 후 이 좌석 화면으로 돌아오게 지금 주소를 redirect에 남긴다
@@ -69,12 +83,16 @@ function SeatSelectPage() {
       </section>
     )
   }
-  if (!seats) return <p>불러오는 중...</p>
+  if (!loaded) return <p>불러오는 중...</p>
 
   return (
     <section>
       <h1>좌석 선택</h1>
-      <SeatLayout seatList={seats.seatList} selectedSeatIds={selectedSeatIds} onSelect={toggleSeat} />
+      <p>
+        선택 {selectedSeatIds.size} / 최대 {loaded.maxTicketsPerMember}석
+      </p>
+      {limitReached && <p role="alert">1인당 최대 {loaded.maxTicketsPerMember}석까지 선택할 수 있습니다.</p>}
+      <SeatLayout seatList={loaded.seatList} selectedSeatIds={selectedSeatIds} onSelect={toggleSeat} />
     </section>
   )
 }
