@@ -39,6 +39,7 @@
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
 | M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
+| M24 | GET | `/api/performances/{performanceId}/seats` | 좌석 배치도 (구역별 잔여석 + 좌석 전체) | 로그인 | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 
@@ -128,6 +129,14 @@
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
+## SeatController
+
+### `GET /api/performances/{performanceId}/seats` 좌석 배치도
+공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 예매 입장 권한(`403 ENTRY_REQUIRED`) 확인은 대기열(M14·M15) 머지 후 추가합니다.
+- 경로·쿼리: `performanceId` number 필수
+- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[] }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+
 ## NotificationController
 
 ### `GET /api/notifications` 인앱 알림 목록 조회
@@ -201,6 +210,29 @@
   performanceId: number
   gradeName: string     // 예: "R석"
   price: number         // 원
+}
+```
+
+### SectorAvailability
+```ts
+{
+  sectorId: number
+  sectorName: string
+  totalSeats: number      // 구역 전체 좌석 수
+  availableSeats: number  // 예매가능(A) 좌석 수
+}
+```
+
+### Seat
+```ts
+{
+  seatId: number
+  seatLayoutId: number
+  sectorId: number
+  rowNum: string          // 행 (예: "A")
+  columnNum: number       // 열
+  seatNumber: string      // 화면 표시용 번호 (예: "A12")
+  seatStatus: "A" | "H" | "B" | "C"  // 예매가능 / 선점중 / 예매완료 / 취소대기
 }
 ```
 
