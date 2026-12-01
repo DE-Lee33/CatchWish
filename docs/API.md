@@ -143,10 +143,10 @@
 ## SeatController
 
 ### `GET /api/performances/{performanceId}/seats` 좌석 배치도
-공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 예매 입장 권한(`403 ENTRY_REQUIRED`) 확인은 대기열(M14·M15) 머지 후 추가합니다.
+공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 대기열에서 인증번호를 통과한 세션(예매 입장 권한, 15분)만 볼 수 있습니다.
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[] }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순
-- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ## QueueController
 
