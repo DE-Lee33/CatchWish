@@ -3,6 +3,12 @@ import client from './client.ts'
 // 서버 PaymentManager.PAYMENT_METHODS와 같은 목록
 export type PaymentMethod = 'CARD' | 'BANK_TRANSFER'
 
+// 결제 화면 선택지와 완료 화면 표시가 같이 쓴다
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  CARD: '카드',
+  BANK_TRANSFER: '계좌이체',
+}
+
 // 서버 model.dto.PaymentResponse
 export type PaymentResult = {
   bookingId: number

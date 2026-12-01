@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { toApiError } from '../api/client.ts'
-import { payBooking, type PaymentMethod } from '../api/payments.ts'
+import { PAYMENT_METHOD_LABELS, payBooking, type PaymentMethod } from '../api/payments.ts'
 import HoldTimer from '../components/payment/HoldTimer.tsx'
+import type { BookingCompleteState } from './BookingCompletePage.tsx'
 import { totalPrice, type SelectedSeatRow } from '../components/seat/selectedSeatRows.ts'
 
 // 좌석 화면이 [예매하기] 성공 때 navigate state로 넘기는 데이터 (DECISIONS "결제 화면 데이터")
@@ -12,11 +13,6 @@ export type PaymentState = {
   seats: SelectedSeatRow[]
   // 선점 마감 시각 (이 브라우저 시계 기준 epoch ms)
   holdDeadline: number
-}
-
-const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  CARD: '카드',
-  BANK_TRANSFER: '계좌이체',
 }
 
 // M23 결제 화면: 고른 좌석·합계·남은 시간·결제 수단, [결제하기]
@@ -50,13 +46,25 @@ function PaymentPage() {
     )
   }
 
+  // 아래 handlePay 안에서도 null이 아닌 값으로 쓰려고 확인이 끝난 값을 상수로 잡아 둔다
+  const paymentState = state
+
   function handlePay() {
     if (paying || expired) return
     setPaying(true)
     setErrorMessage(null)
     payBooking(Number(bookingId), paymentMethod).then(
       // 성공 뒤에는 paying을 풀지 않는다. 화면이 바뀌기 전까지 다시 눌리지 않게
-      () => navigate(`/bookings/${encodeURIComponent(bookingId)}/complete`, { replace: true }),
+      // replace: 완료 화면에서 뒤로 가기로 이미 결제한 결제 화면에 돌아오지 않게
+      (payment) => {
+        const completeState: BookingCompleteState = {
+          performanceId: paymentState.performanceId,
+          performanceName: paymentState.performanceName,
+          seats: paymentState.seats,
+          payment,
+        }
+        navigate(`/bookings/${encodeURIComponent(bookingId)}/complete`, { replace: true, state: completeState })
+      },
       (caught: unknown) => {
         setPaying(false)
         const { code, message } = toApiError(caught)
