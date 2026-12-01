@@ -6,11 +6,15 @@ import { fetchPerformance, type SeatGrade } from '../api/performances.ts'
 import { fetchPerformanceSeats, type PerformanceSeats, type Seat } from '../api/seats.ts'
 import SeatLayout from '../components/seat/SeatLayout.tsx'
 import SelectedSeatPanel from '../components/seat/SelectedSeatPanel.tsx'
+import { toSelectedSeatRows, type SelectedSeatRow } from '../components/seat/selectedSeatRows.ts'
+import type { PaymentState } from './PaymentPage.tsx'
 
 type Loaded = PerformanceSeats & {
   maxTicketsPerMember: number
   // 선택 좌석 패널의 등급명·가격. 공연 상세에서 한 번만 받고 폴링 때는 그대로 둔다
   gradeList: SeatGrade[]
+  // 결제·완료 화면에 보여 줄 공연 이름
+  performanceName: string
 }
 
 // M25 다른 사람이 선점·예매한 좌석이 회색으로 바뀌는 주기. 서버 처리 약 0.25초라 3초면 부담이 작다
@@ -26,6 +30,12 @@ function availableSelection(seatList: Seat[], selectedSeatIds: ReadonlySet<numbe
 // 공연 최대 매수에서 이미 확정한 매수를 뺀 것. 관리자가 최대 매수를 줄였을 수도 있어 0 아래로는 안 내려가게
 function remainingTickets(loaded: Loaded): number {
   return Math.max(0, loaded.maxTicketsPerMember - loaded.myBookedCount)
+}
+
+// 선택한 좌석을 등급·가격까지 찾은 목록. 패널 표시와 결제 화면으로 넘길 데이터가 같은 값을 쓴다
+function selectedRows(loaded: Loaded, selection: ReadonlySet<number>): SelectedSeatRow[] {
+  const seats = loaded.seatList.filter((seat) => selection.has(seat.seatId))
+  return toSelectedSeatRows(seats, loaded.sectorList, loaded.gradeList)
 }
 
 function SeatSelectPage() {
@@ -53,7 +63,12 @@ function SeatSelectPage() {
       ([seats, detail]) => {
         if (ignore) return
         setErrorCode(null)
-        setLoaded({ ...seats, maxTicketsPerMember: detail.performance.maxTicketsPerMember, gradeList: detail.gradeList })
+        setLoaded({
+          ...seats,
+          maxTicketsPerMember: detail.performance.maxTicketsPerMember,
+          gradeList: detail.gradeList,
+          performanceName: detail.performance.performanceName,
+        })
       },
       (caught: unknown) => {
         if (!ignore) setErrorCode(toApiError(caught).code)
@@ -130,12 +145,25 @@ function SeatSelectPage() {
   // M22 선점: 성공하면 결제 화면으로 간다. 최종 판단(남이 먼저 잡았나, 이미 예매한 매수까지 넘나)은 서버가 한다
   function handleHold() {
     if (!loaded || holding) return
-    const seatIds = [...availableSelection(loaded.seatList, selectedSeatIds)]
+    const rows = selectedRows(loaded, availableSelection(loaded.seatList, selectedSeatIds))
     setHolding(true)
     setHoldError(null)
-    holdSeats(Number(performanceId), seatIds).then(
+    holdSeats(
+      Number(performanceId),
+      rows.map((row) => row.seatId),
+    ).then(
       // 성공 뒤에는 holding을 풀지 않는다. 화면이 바뀌기 전까지 버튼이 다시 눌리지 않게
-      (hold) => navigate(`/bookings/${hold.bookingId}/payment`),
+      (hold) => {
+        // 결제 화면은 이 데이터로 그린다 (서버 조회 API 없음, DECISIONS "결제 화면 데이터")
+        const paymentState: PaymentState = {
+          performanceId: Number(performanceId),
+          performanceName: loaded.performanceName,
+          seats: rows,
+          // 서버 시계와 브라우저 시계가 달라도 남은 시간이 맞게, 만료 시각 대신 남은 초로 이 브라우저 기준 마감을 만든다
+          holdDeadline: Date.now() + hold.remainingSeconds * 1000,
+        }
+        navigate(`/bookings/${hold.bookingId}/payment`, { state: paymentState })
+      },
       (caught: unknown) => {
         setHolding(false)
         const { code, message } = toApiError(caught)
@@ -205,9 +233,7 @@ function SeatSelectPage() {
         </div>
         <div style={{ width: 260, flexShrink: 0 }}>
           <SelectedSeatPanel
-            selectedSeats={loaded.seatList.filter((seat) => selection.has(seat.seatId))}
-            sectorList={loaded.sectorList}
-            gradeList={loaded.gradeList}
+            rows={selectedRows(loaded, selection)}
             onRemove={toggleSeat}
             onHold={handleHold}
             holding={holding}
