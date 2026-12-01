@@ -33,6 +33,7 @@
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
+| M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
 | M13 | GET | `/api/wishlist` | 위시리스트 조회 | 로그인 | 다은 |
 | M13 | DELETE | `/api/wishlist/{id}` | 위시리스트 삭제 | 로그인 | 다은 |
@@ -50,6 +51,8 @@
 | M15 | GET | `/api/performances/{performanceId}/queue/auth-code` | 인증번호 발급 | 로그인 | 다은 |
 | M15 | POST | `/api/performances/{performanceId}/queue/verify` | 인증번호 확인 | 로그인 | 다은 |
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
+| M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
+| M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
 
 ---
 
@@ -108,6 +111,14 @@
   - `404 NOT_FOUND` 존재하지 않는 공연 · 해당 공연에 속하지 않는 좌석
   - `409 SEAT_ALREADY_HELD` 다른 회원이 이미 선점한 좌석
   - `400 MAX_TICKETS_EXCEEDED` 최대 예매 가능 매수 초과
+
+## PaymentController
+
+### `POST /api/payments` 결제 확정
+선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다.
+- 요청: `{ "bookingId": number, "paymentMethod": "CARD" | "BANK_TRANSFER" }`
+- 성공: `200` [PaymentResponse](#paymentresponse)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` bookingId 누락·결제 수단이 목록에 없음 · `409 HOLD_EXPIRED` 선점 시간 만료, 이미 결제됨, 내 예매가 아님, 없는 예매 (구분하지 않음)
 
 ## WishlistController
 
@@ -170,7 +181,6 @@
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
-<<<<<<< HEAD
 ## VenueController
 
 ### `GET /api/venues/templates` 공연장 템플릿 목록
@@ -185,15 +195,14 @@
 - 성공: `200` [VenueTemplate](#venuetemplate)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 id 또는 템플릿이 아닌 배치도
 - M9 요청 매핑: `venueTemplateId` ← `venueId`, `layout.sourceLayoutId` ← `seatLayoutId`
-=======
+
 ## SeatController
 
 ### `GET /api/performances/{performanceId}/seats` 좌석 배치도
 공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 대기열에서 인증번호를 통과한 세션(예매 입장 권한, 15분)만 볼 수 있습니다.
 - 경로·쿼리: `performanceId` number 필수
-- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[] }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순
+- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순. myBookedCount는 로그인한 회원이 이 공연에서 이미 확정(`C`)한 좌석 수(선점 API 매수 검사와 같은 기준)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
->>>>>>> dev
 
 ## QueueController
 
@@ -231,6 +240,27 @@
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 
 ---
+
+## PresaleCodeController
+
+### `POST /api/performances/{performanceId}/presale/verify` 선예매 코드 인증
+
+해당 공연의 선예매 코드를 검증하고 로그인 회원의 인증 기록을 저장합니다. 유효한 인증 기록이 이미 있으면 기존 기록을 사용합니다.
+
+- 경로·쿼리: `performanceId` number 필수 (공연 ID)
+- 요청: `{ "codeValue": string }` 필수
+- 성공: `204` 응답 본문 없음
+- 오류: `400 BAD_REQUEST` 코드가 비어 있거나 유효하지 않거나 만료됨 · `401 AUTH_REQUIRED` 로그인 안 함
+
+### `GET /api/performances/{performanceId}/presale/status` 선예매 기간 및 인증 상태 조회
+
+공연 상세 화면에서 선예매 기간과 로그인 회원의 유효한 인증 여부를 조회합니다. 비로그인 사용자도 조회할 수 있으며, 이 경우 `verified`는 `false`입니다.
+
+- 경로·쿼리: `performanceId` number 필수 (공연 ID)
+- 요청: 없음
+- 성공: `200` `{ periods: { startAt: number, endAt: number }[], verified: boolean }`
+  - `periods`의 `startAt`과 `endAt`은 밀리초 타임스탬프입니다. 선예매 기간이 없으면 빈 배열을 반환합니다.
+  - `verified`는 해당 공연에 유효한 인증 기록이 있을 때 `true`입니다. 인증 기록이 없거나 만료되었으면 `false`입니다.
 
 ## 응답 객체
 
@@ -290,7 +320,6 @@
 }
 ```
 
-<<<<<<< HEAD
 ### VenueTemplateSummary
 ```ts
 {
@@ -322,7 +351,7 @@
   ]
 }
 ```
-=======
+
 ### BookingHoldResponse
 
 ```ts
@@ -336,7 +365,19 @@
 ```
 
 ---
->>>>>>> dev
+
+
+### PaymentResponse
+
+```ts
+{
+  bookingId: number
+  paymentAmount: number  // 실제 결제된 금액 (원, 좌석 가격 합)
+  paymentMethod: string  // CARD | BANK_TRANSFER
+}
+```
+
+---
 
 ### QueueStatus
 ```ts
@@ -363,6 +404,7 @@
 {
   sectorId: number
   sectorName: string
+  gradeId: number         // 이 구역의 좌석 등급. 공연 상세 gradeList의 gradeId와 같음 (등급명·가격 조회용)
   totalSeats: number      // 구역 전체 좌석 수
   availableSeats: number  // 예매가능(A) 좌석 수
 }

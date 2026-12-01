@@ -6,7 +6,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import common.auth.BookingEntrySession;
+import common.auth.LoginMember;
 import common.auth.LoginRequired;
+import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.PerformanceSeatsResponse;
 import model.manager.SeatManager;
@@ -27,6 +29,7 @@ public class SeatController {
     public PerformanceSeatsResponse layout(@PathVariable long performanceId, HttpServletRequest request)
             throws Exception {
         BookingEntrySession.require(request.getSession(), performanceId);
-        return seatManager.findSeatLayout(performanceId);
+        LoginMember me = LoginSession.require(request);
+        return seatManager.findSeatLayout(performanceId, me.memberId());
     }
 }

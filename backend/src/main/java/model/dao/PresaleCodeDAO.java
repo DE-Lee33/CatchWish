@@ -9,9 +9,15 @@ import org.springframework.stereotype.Repository;
 
 import model.domain.CheckAuthCode;
 import model.domain.PresaleCode;
+import model.mapper.PresaleCodeMapper;
 
 @Repository
 public class PresaleCodeDAO {
+    private final PresaleCodeMapper presaleCodeMapper;
+
+    public PresaleCodeDAO(PresaleCodeMapper presaleCodeMapper) {
+        this.presaleCodeMapper = presaleCodeMapper;
+    }
     // 선예매 코드 등록
     public int insertPresaleCode(PresaleCode code) {
         JDBCUtil jdbcUtil = new JDBCUtil();
@@ -278,5 +284,13 @@ public class PresaleCodeDAO {
         code.setCreatedAt(rs.getTimestamp("CREATED_AT"));
 
         return code;
+    }
+
+    public List<PresaleCodeMapper.PeriodRow> selectPeriods(long performanceId) {
+        try {
+            return presaleCodeMapper.selectPeriods(performanceId);
+        } catch (RuntimeException e) {
+            throw new RuntimeException("선예매 기간 조회 실패", e);
+        }
     }
 }

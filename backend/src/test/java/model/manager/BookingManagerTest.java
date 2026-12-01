@@ -50,6 +50,7 @@ public class BookingManagerTest {
                     new BookingSeatDAO(),
                     new SeatLayoutDAO(SEAT_LAYOUT_MAPPER),
                     null,
+                    null,
                     null
             ));
 

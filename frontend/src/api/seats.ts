@@ -13,9 +13,11 @@ export type Seat = {
 }
 
 // 서버 model.dto.SectorAvailabilityDTO
-type SectorAvailability = {
+export type SectorAvailability = {
   sectorId: number
   sectorName: string
+  // 공연 상세 gradeList의 gradeId. 선택 좌석 패널이 등급명·가격을 찾는 데 쓴다
+  gradeId: number
   totalSeats: number
   availableSeats: number
 }
@@ -24,6 +26,8 @@ type SectorAvailability = {
 export type PerformanceSeats = {
   sectorList: SectorAvailability[]
   seatList: Seat[]
+  // 내가 이 공연에서 이미 확정한 좌석 수. 선점 API 매수 검사와 같은 기준
+  myBookedCount: number
 }
 
 // 비로그인 401, 대기열 입장 권한 없음·만료 403 ENTRY_REQUIRED, 없는 공연·배치도 없는 공연 404, 숫자 아닌 id 400 (docs/API.md)

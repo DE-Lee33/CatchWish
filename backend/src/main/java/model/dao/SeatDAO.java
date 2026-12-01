@@ -36,7 +36,7 @@ public class SeatDAO {
     public List<SectorAvailabilityDTO> selectSectorAvailability(long seatLayoutId)
             throws SQLException {
 
-        String sql = "SELECT s.sector_id, s.sector_name, "
+        String sql = "SELECT s.sector_id, s.sector_name, s.grade_id, "
                    + "COUNT(st.seat_id) AS total_seats, "
                    + "COUNT(CASE WHEN st.seat_status = ? "
                    + "THEN 1 END) AS available_seats "
@@ -44,7 +44,7 @@ public class SeatDAO {
                    + "LEFT JOIN seat st ON s.sector_id = st.sector_id "
                    + "AND st.seat_layout_id = s.seat_layout_id "
                    + "WHERE s.seat_layout_id = ? "
-                   + "GROUP BY s.sector_id, s.sector_name "
+                   + "GROUP BY s.sector_id, s.sector_name, s.grade_id "
                    + "ORDER BY s.sector_id";
 
 
@@ -65,6 +65,7 @@ public class SeatDAO {
 
                 dto.setSectorId(rs.getLong("sector_id"));
                 dto.setSectorName(rs.getString("sector_name"));
+                dto.setGradeId(rs.getLong("grade_id"));
                 dto.setTotalSeats(rs.getInt("total_seats"));
                 dto.setAvailableSeats(rs.getInt("available_seats"));
 
