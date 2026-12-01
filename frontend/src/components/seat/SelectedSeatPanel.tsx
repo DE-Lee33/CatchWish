@@ -7,11 +7,14 @@ type SelectedSeatPanelProps = {
   sectorList: SectorAvailability[]
   gradeList: SeatGrade[]
   onRemove: (seatId: number) => void
+  // 선점 API 호출·결과 처리는 페이지가 한다. 패널은 버튼만 그린다
+  onHold: () => void
+  holding: boolean
 }
 
-// M22 선택 좌석 패널: 고른 좌석의 번호·구역·등급·가격과 합계. [선점하기]는 선점 API(#39) 머지 후 추가
+// M22 선택 좌석 패널: 고른 좌석의 번호·구역·등급·가격과 합계, [예매하기]
 // 좌석 → 구역(sectorId) → 등급(gradeId) → 가격 순으로 찾아간다
-function SelectedSeatPanel({ selectedSeats, sectorList, gradeList, onRemove }: SelectedSeatPanelProps) {
+function SelectedSeatPanel({ selectedSeats, sectorList, gradeList, onRemove, onHold, holding }: SelectedSeatPanelProps) {
   const sectorById = new Map(sectorList.map((sector) => [sector.sectorId, sector]))
   const gradeById = new Map(gradeList.map((grade) => [grade.gradeId, grade]))
 
@@ -42,6 +45,9 @@ function SelectedSeatPanel({ selectedSeats, sectorList, gradeList, onRemove }: S
         </ul>
       )}
       <p>합계 {total.toLocaleString('ko-KR')}원</p>
+      <button type="button" onClick={onHold} disabled={rows.length === 0 || holding}>
+        {holding ? '예매 중...' : '예매하기'}
+      </button>
     </aside>
   )
 }
