@@ -26,6 +26,11 @@ public class PerformanceManagerTest {
 		Performance found;
 		List<SeatGrade> gradeList = List.of(new SeatGrade(3L, "R석", 88000));
 
+		// 검색을 안 부르는 테스트라 매퍼는 필요 없다
+		FakePerformanceDAO() {
+			super(null);
+		}
+
 		@Override
 		public List<Performance> findApprovedList(String genre, int page, int size) {
 			this.genre = genre;
