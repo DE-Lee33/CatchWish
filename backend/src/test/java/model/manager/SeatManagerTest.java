@@ -53,7 +53,7 @@ public class SeatManagerTest {
 
 	private final FakePerformanceDAO performanceDAO = new FakePerformanceDAO();
 	private final FakeSeatDAO seatDAO = new FakeSeatDAO();
-	private final SeatManager seatManager = new SeatManager(null, seatDAO, performanceDAO);
+	private final SeatManager seatManager = new SeatManager(null, null, seatDAO, performanceDAO);
 
 	@Test
 	public void 공연의_배치도_번호로_구역과_좌석을_모두_돌려준다() throws Exception {

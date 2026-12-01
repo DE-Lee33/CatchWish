@@ -37,7 +37,12 @@ public class BookingManagerTest {
     static final List<Long> SEATS = Arrays.asList(367L, 368L, 369L);   // 이 공연의 좌석, 모두 'A' 상태
 
     private final BookingManager bookingManager =
-            new BookingManager(new BookingDAO(), new SeatManager(new BookingSeatDAO(), new SeatLayoutDAO()));
+            new BookingManager(new BookingDAO(), new SeatManager(
+                    new BookingSeatDAO(),
+                    new SeatLayoutDAO(),
+                    null,
+                    null
+            ));
 
     // ---------------------------------------------------------------- 선점
 
