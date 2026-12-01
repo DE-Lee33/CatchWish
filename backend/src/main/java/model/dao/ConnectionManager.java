@@ -26,6 +26,9 @@ public class ConnectionManager {
 	        bds.setUrl(props.getProperty("db.url"));
 	        bds.setUsername(props.getProperty("db.username"));
 	        bds.setPassword(props.getProperty("db.password"));
+	        // Oracle 드라이버 기본값은 10행씩 가져와 3,160행 조회에 DB 왕복 316번(약 4초). 500이면 7번(약 0.12초)
+	        // 이 풀을 쓰는 JDBCUtil·MyBatis 조회 전부에 적용된다 (DECISIONS "트러블슈팅: 대형 공연 좌석 조회 4초")
+	        bds.addConnectionProperty("defaultRowPrefetch", "500");
 	        return bds;
 			
 			// 참고: WAS의 DataSource를 이용할 경우: 
