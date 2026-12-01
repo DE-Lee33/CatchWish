@@ -13,20 +13,38 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
+import model.dao.PerformanceDAO;
+import model.dao.SeatDAO;
 import model.dao.SeatLayoutDAO;
 import model.dao.VenueDAO;
 import model.dto.PerformanceRegisterRequest.LayoutInput;
 import model.dto.PerformanceRegisterRequest.SectorInput;
 import model.dto.PerformanceRegisterRequest.SeatInput;
+import model.dto.PerformanceSeatsResponse;
 
 @Service
 public class SeatManager {
     private final BookingSeatDAO bookingSeatDAO;
     private final SeatLayoutDAO seatLayoutDAO;
+    private final SeatDAO seatDAO;
+    private final PerformanceDAO performanceDAO;
 
-    public SeatManager(BookingSeatDAO bookingSeatDAO, SeatLayoutDAO seatLayoutDAO) {
+    public SeatManager(BookingSeatDAO bookingSeatDAO, SeatLayoutDAO seatLayoutDAO, SeatDAO seatDAO, PerformanceDAO performanceDAO) {
         this.bookingSeatDAO = bookingSeatDAO;
         this.seatLayoutDAO = seatLayoutDAO;
+        this.seatDAO = seatDAO;
+        this.performanceDAO = performanceDAO;
+    }
+
+    /** M24 좌석 배치도: 공연 → 배치도 번호 → 구역별 잔여석 + 좌석 전체 */
+    public PerformanceSeatsResponse findSeatLayout(long performanceId) throws Exception {
+        Long seatLayoutId = performanceDAO.findSeatLayoutId(performanceId);
+        if (seatLayoutId == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "좌석 배치도가 없는 공연입니다.");
+        }
+        return new PerformanceSeatsResponse(
+                seatDAO.selectSectorAvailability(seatLayoutId),
+                seatDAO.selectSeatsByLayoutId(seatLayoutId));
     }
 
     /** 좌석 선점 + 예매 연결. 하나라도 실패하면 예외 → 호출자가 전체 롤백 */

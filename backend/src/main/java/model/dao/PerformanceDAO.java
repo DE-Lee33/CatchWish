@@ -146,6 +146,24 @@ public class PerformanceDAO {
         }
     }
 
+    // ===================== M24 좌석 배치도 =====================
+
+    /** M24 공연의 좌석 배치도 번호. SEAT에는 공연 번호가 없어서 SECTOR로 찾는다. 배치도가 없으면 null */
+    public Long findSeatLayoutId(long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        // 구역이 여러 개라 같은 번호가 여러 줄 나오므로 MIN으로 하나만. 구역이 없으면 MIN이 NULL인 한 줄
+        jdbcUtil.setSqlAndParameters("SELECT MIN(SEAT_LAYOUT_ID) FROM SECTOR WHERE PERFORMANCE_ID = ?",
+                new Object[] { performanceId });
+        try {
+            ResultSet rs = jdbcUtil.executeQuery();
+            rs.next();
+            long seatLayoutId = rs.getLong(1);
+            return rs.wasNull() ? null : seatLayoutId;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
     // ===================== M9 등록 =====================
 
     /** M9 공연 등록: 심사중(P) 상태로 저장하고 생성된 공연 번호를 반환 */
