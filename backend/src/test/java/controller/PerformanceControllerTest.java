@@ -33,6 +33,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
 import model.domain.Performance;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.manager.PerformanceManager;
@@ -52,6 +53,7 @@ public class PerformanceControllerTest {
         String genre;
         int page;
         Long viewerId;
+        Long myListMemberId;
 
         StubManager() { super(null, null, null); }
 
@@ -95,6 +97,15 @@ public class PerformanceControllerTest {
         @Override
         public int countSearchResults(String keyword, String genre) {
             return 4;
+        }
+
+        // 내 공연 HTTP 처리만 확인하려고 세션에서 꺼낸 회원 번호를 기억한다 (SQL은 PerformanceDAOTest 범위)
+        @Override
+        public List<MyPerformanceSummary> findMyPerformances(long registrantId) {
+            myListMemberId = registrantId;
+            Performance performance = new Performance();
+            performance.setPerformanceId(5L);
+            return List.of(new MyPerformanceSummary(performance, 100, 37));
         }
 
         // 상세 HTTP 처리만 확인하려고 세션에서 꺼낸 viewerId를 기억한다 (공개 규칙은 PerformanceManagerTest에서 확인)
@@ -290,5 +301,25 @@ public class PerformanceControllerTest {
     @Test
     public void 상세_id가_숫자가_아니면_400() throws Exception {
         mockMvc.perform(get("/api/performances/abc")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    public void 내_공연은_비로그인이면_401() throws Exception {
+        mockMvc.perform(get("/api/performances/mine"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().string(containsString("\"AUTH_REQUIRED\"")));
+
+        assertNull(manager.myListMemberId);
+    }
+
+    @Test
+    public void 내_공연은_세션의_회원_번호로_조회하고_좌석_수를_같이_준다() throws Exception {
+        mockMvc.perform(get("/api/performances/mine").session(login()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"performanceId\":5")))
+                .andExpect(content().string(containsString("\"totalSeats\":100")))
+                .andExpect(content().string(containsString("\"availableSeats\":37")));
+
+        assertEquals(Long.valueOf(42L), manager.myListMemberId);
     }
 }

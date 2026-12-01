@@ -40,6 +40,7 @@
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
 | M5 | GET | `/api/performances/search` | 공연 검색 (공연명·출연진, 장르, 페이지) | - | 현지 |
+| M8 | GET | `/api/performances/mine` | 내가 등록한 공연 (심사 상태, 좌석 수·잔여석) | 로그인 | 현지 |
 | M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M24 | GET | `/api/performances/{performanceId}/seats` | 좌석 배치도 (구역별 잔여석 + 좌석 전체) | 로그인 | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
@@ -150,6 +151,12 @@
 - 경로·쿼리: `keyword` string 선택(앞뒤 공백 제거, 없거나 비면 전체) · `genre` string 선택(없거나 비면 전체) · `page` number 선택(기본 1)
 - 성공: `200` `{ performanceList: Performance[], totalCount: number }`. totalCount는 이 검색 조건의 전체 개수. 결과가 없으면 빈 배열과 0
 - 오류: `400 BAD_REQUEST` page가 숫자가 아니거나 1보다 작을 때
+
+### `GET /api/performances/mine` 내가 등록한 공연
+마이페이지 내 공연 탭(M8). 로그인한 회원이 등록한 공연을 심사 상태(`P`·`A`·`R`)와 상관없이 전부, 최근 등록 순으로 줍니다. 회원 번호는 세션에서 꺼냅니다.
+- 요청: 없음
+- 성공: `200` [MyPerformanceSummary](#myperformancesummary)`[]`. 등록한 공연이 없으면 `[]`
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음
 
 ### `GET /api/performances/{performanceId}` 공연 상세
 로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
@@ -268,6 +275,16 @@
   rejectReason: string | null
   reviewedAt: number | null
   createdAt: number
+}
+```
+
+### MyPerformanceSummary
+
+```ts
+{
+  performance: Performance   // approvalStatus·rejectReason으로 심사 상태 표시
+  totalSeats: number         // 이 공연 전체 좌석 수 (좌석 배치가 없으면 0)
+  availableSeats: number     // 예매 가능(A) 좌석 수
 }
 ```
 
