@@ -48,6 +48,7 @@ public class PerformanceControllerTest {
         long lastMemberId;
         boolean receivedPoster;
         RuntimeException toThrow;
+        String keyword;
         String genre;
         int page;
         Long viewerId;
@@ -78,6 +79,22 @@ public class PerformanceControllerTest {
         @Override
         public int countPerformances(String genre) {
             return 23;
+        }
+
+        // 검색 HTTP 처리만 확인 (페이지 규칙은 PerformanceManagerTest, SQL은 PerformanceDAOTest에서 확인)
+        @Override
+        public List<Performance> searchPerformances(String keyword, String genre, int page) {
+            this.keyword = keyword;
+            this.genre = genre;
+            this.page = page;
+            Performance performance = new Performance();
+            performance.setPerformanceId(9L);
+            return List.of(performance);
+        }
+
+        @Override
+        public int countSearchResults(String keyword, String genre) {
+            return 4;
         }
 
         // 상세 HTTP 처리만 확인하려고 세션에서 꺼낸 viewerId를 기억한다 (공개 규칙은 PerformanceManagerTest에서 확인)
@@ -219,6 +236,28 @@ public class PerformanceControllerTest {
     @Test
     public void 페이지가_숫자가_아니면_400() throws Exception {
         mockMvc.perform(get("/api/performances").param("page", "abc")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    public void 검색은_검색어_장르_페이지를_넘기고_결과와_개수를_응답한다() throws Exception {
+        String json = mockMvc.perform(get("/api/performances/search")
+                        .param("keyword", "별빛").param("genre", "MUSICAL").param("page", "2"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        JsonNode body = objectMapper.readTree(json);
+        assertEquals(4, body.get("totalCount").asInt());
+        assertEquals(9L, body.get("performanceList").get(0).get("performanceId").asLong());
+        assertEquals("별빛", manager.keyword);
+        assertEquals("MUSICAL", manager.genre);
+        assertEquals(2, manager.page);
+    }
+
+    @Test
+    public void 검색어가_없어도_상세가_아닌_검색으로_200() throws Exception {
+        mockMvc.perform(get("/api/performances/search")).andExpect(status().isOk());
+
+        assertNull(manager.keyword);
+        assertEquals(1, manager.page);
     }
 
     @Test

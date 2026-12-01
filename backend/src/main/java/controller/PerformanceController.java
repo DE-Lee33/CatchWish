@@ -40,6 +40,16 @@ public class PerformanceController {
                 performanceManager.countPerformances(genre));
     }
 
+    // 목록과 같이 로그인 없이 부른다. 공연명·출연진 부분 일치, keyword가 없으면 전체
+    @GetMapping("/search")
+    public PerformanceListResponse search(@RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String genre,
+            @RequestParam(defaultValue = "1") int page) throws Exception {
+        return new PerformanceListResponse(
+                performanceManager.searchPerformances(keyword, genre, page),
+                performanceManager.countSearchResults(keyword, genre));
+    }
+
     // 로그인 없이 부르지만, 미승인 공연은 등록자 본인인지 봐야 해서 세션이 있으면 memberId를 넘긴다
     @GetMapping("/{performanceId}")
     public PerformanceDetailResponse detail(@PathVariable long performanceId, HttpServletRequest request)

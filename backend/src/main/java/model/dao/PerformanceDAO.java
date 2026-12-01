@@ -15,6 +15,7 @@ import model.domain.VenueRentalProof;
 import model.domain.enums.ApprovalStatus;
 import model.domain.enums.SeatStatus;
 import model.dto.MyPerformanceSummary;
+import model.mapper.PerformanceMapper;
 
 /**
  * 공연 DAO (PERFORMANCE, SEAT_GRADE, VENUE_RENTAL_PROOF 테이블)
@@ -32,8 +33,15 @@ public class PerformanceDAO {
     private static final String STATUS_PENDING = ApprovalStatus.PENDING.getCode();
     private static final String STATUS_REJECTED = ApprovalStatus.REJECTED.getCode();
     private static final String SEAT_AVAILABLE = SeatStatus.AVAILABLE.getCode();
-    // 목록·검색은 예매할 수 있는 공연만 보여 주므로 승인됐고 아직 공연 전인 것만
+    // 목록·검색은 예매할 수 있는 공연만 보여 주므로 승인됐고 아직 공연 전인 것만 (검색은 PerformanceMapper.xml에 같은 조건)
     private static final String LISTABLE = "APPROVAL_STATUS = ? AND SHOW_AT >= SYSDATE ";
+
+    // 검색만 MyBatis(과제 요구: 일부 조회를 MyBatis로 재구현). 나머지 메서드는 JDBCUtil 그대로
+    private final PerformanceMapper performanceMapper;
+
+    public PerformanceDAO(PerformanceMapper performanceMapper) {
+        this.performanceMapper = performanceMapper;
+    }
 
     // ===================== M4·M5 목록·검색 (승인됐고 공연 전인 것만) =====================
 
@@ -60,24 +68,16 @@ public class PerformanceDAO {
         return queryCount(sql.toString(), params.toArray());
     }
 
-    /**
-     * M5 공연명·출연진 검색 (승인된 공연만, 페이징)
-     * @param keyword 검색어 (앞뒤에 %를 붙여서 부분 일치)
-     * @param genre   장르 (null 또는 빈 문자열이면 전체)
-     */
+    // [MyBatis] M5 공연명·출연진 부분 일치 검색. 이름·인자·반환은 JDBC 때와 같아서 부르는 쪽은 안 바뀐다
     public List<Performance> search(String keyword, String genre, int page, int size) throws Exception {
-        List<Object> params = new ArrayList<>();
-        StringBuilder where = new StringBuilder();
-        appendSearchCondition(where, params, keyword, genre);
-        return findPage(where.toString(), params, page, size);
+        checkPage(page, size);
+        return performanceMapper.selectSearchList(trimKeyword(keyword), genre, ApprovalStatus.APPROVED,
+                (page - 1) * size, page * size);
     }
 
-    /** M5 검색 결과 수 */
+    // [MyBatis] M5 검색 결과 수 (페이지 수 계산용)
     public int countSearch(String keyword, String genre) throws Exception {
-        List<Object> params = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM PERFORMANCE ");
-        appendSearchCondition(sql, params, keyword, genre);
-        return queryCount(sql.toString(), params.toArray());
+        return performanceMapper.countSearch(trimKeyword(keyword), genre, ApprovalStatus.APPROVED);
     }
 
     // ===================== M6 상세 =====================
@@ -141,6 +141,24 @@ public class PerformanceDAO {
                         rs.getInt("TOTAL_SEATS"), rs.getInt("AVAILABLE_SEATS")));
             }
             return list;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // ===================== M24 좌석 배치도 =====================
+
+    /** M24 공연의 좌석 배치도 번호. SEAT에는 공연 번호가 없어서 SECTOR로 찾는다. 배치도가 없으면 null */
+    public Long findSeatLayoutId(long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        // 구역이 여러 개라 같은 번호가 여러 줄 나오므로 MIN으로 하나만. 구역이 없으면 MIN이 NULL인 한 줄
+        jdbcUtil.setSqlAndParameters("SELECT MIN(SEAT_LAYOUT_ID) FROM SECTOR WHERE PERFORMANCE_ID = ?",
+                new Object[] { performanceId });
+        try {
+            ResultSet rs = jdbcUtil.executeQuery();
+            rs.next();
+            long seatLayoutId = rs.getLong(1);
+            return rs.wasNull() ? null : seatLayoutId;
         } finally {
             jdbcUtil.close();
         }
@@ -380,21 +398,21 @@ public class PerformanceDAO {
         }
     }
 
-    /** 검색 조건: 승인됐고 공연 전인 공연 중 공연명 또는 출연진에 검색어 포함 (+ 장르) */
-    private void appendSearchCondition(StringBuilder sql, List<Object> params, String keyword, String genre) {
-        String like = "%" + (keyword == null ? "" : keyword.trim()) + "%";
-        sql.append("WHERE " + LISTABLE + "AND (PERFORMANCE_NAME LIKE ? OR CAST_INFO LIKE ?) ");
-        params.add(STATUS_APPROVED);
-        params.add(like);
-        params.add(like);
-        appendGenre(sql, params, genre);
+    // XML의 '%' + keyword + '%'에 null이 들어가면 "%null%"이 되므로 빈 문자열로 바꾼다
+    private String trimKeyword(String keyword) {
+        return keyword == null ? "" : keyword.trim();
+    }
+
+    // 음수 ROWNUM 범위를 SQL까지 보내지 않으려고 목록·검색 둘 다 먼저 막는다
+    private void checkPage(int page, int size) {
+        if (page < 1 || size < 1) {
+            throw new IllegalArgumentException("page와 size는 1 이상이어야 합니다.");
+        }
     }
 
     /** ROWNUM 페이징 공통 (공연 일시 순) */
     private List<Performance> findPage(String where, List<Object> params, int page, int size) throws Exception {
-        if (page < 1 || size < 1) {
-            throw new IllegalArgumentException("page와 size는 1 이상이어야 합니다.");
-        }
+        checkPage(page, size);
         String sql = "SELECT * FROM ( "
                 + "  SELECT ROWNUM AS RN, t.* FROM ( "
                 + "    SELECT * FROM PERFORMANCE " + where + "ORDER BY SHOW_AT "
