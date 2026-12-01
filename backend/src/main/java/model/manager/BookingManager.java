@@ -104,9 +104,10 @@ public class BookingManager {
     }
 
     /**
-     * 예매 입장 권한 확인.
-     * TODO: 예매 오픈 시간(BOOKING_NOT_OPEN), 대기열 QUEUE.STATUS='A'(ENTRY_REQUIRED),
-     *       선예매 코드, 공연 승인 상태(APPROVAL_STATUS='A') 등 정책 확정 시 여기에 구현.
+     * 예매 정책 확인.
+     * 입장 권한(ENTRY_REQUIRED)은 컨트롤러에서 BookingEntrySession.require()로 확인한다.
+     * TODO: 예매 오픈 시간(BOOKING_NOT_OPEN), 공연 승인 상태(APPROVAL_STATUS='A') 등
+     *       정책 확정 시 여기에 구현.
      */
     private void checkEntry(JDBCUtil j, Long memberId, Long performanceId) throws Exception {
         // 지금은 통과

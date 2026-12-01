@@ -34,6 +34,11 @@ export const GENRES = [
   { code: 'ETC', label: '기타' },
 ]
 
+// 서버에 새 장르 코드가 생겨도 화면이 깨지지 않게 모르는 코드는 그대로 보여 준다
+export function genreLabel(code: string): string {
+  return GENRES.find((genre) => genre.code === code)?.label ?? code
+}
+
 // 서버 PerformanceManager.PAGE_SIZE와 같아야 페이지 수가 맞는다
 export const PAGE_SIZE = 10
 
@@ -45,5 +50,25 @@ export type PerformanceList = {
 
 export async function fetchPerformances(genre: string, page: number): Promise<PerformanceList> {
   const response = await client.get<PerformanceList>('/performances', { params: { genre, page } })
+  return response.data
+}
+
+// 서버 model.domain.SeatGrade
+export type SeatGrade = {
+  gradeId: number
+  performanceId: number
+  gradeName: string
+  price: number
+}
+
+// 서버 model.dto.PerformanceDetailResponse. gradeList는 비싼 등급부터 온다
+export type PerformanceDetail = {
+  performance: Performance
+  gradeList: SeatGrade[]
+}
+
+// 주소창 값을 그대로 받는다. 숫자가 아니면 서버가 400, 없거나 볼 수 없는 공연이면 404를 준다
+export async function fetchPerformance(performanceId: string): Promise<PerformanceDetail> {
+  const response = await client.get<PerformanceDetail>(`/performances/${encodeURIComponent(performanceId)}`)
   return response.data
 }

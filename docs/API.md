@@ -39,7 +39,13 @@
 | M13 | PUT | `/api/wishlist/{id}/priority` | 우선순위 변경 | 로그인 | 다은 |
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
+| M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
+| M14 | POST | `/api/performances/{performanceId}/queue` | 대기열 진입 | 로그인 | 다은 |
+| M14 | GET | `/api/performances/{performanceId}/queue/status` | 대기 순번 확인 | 로그인 | 다은 |
+| M15 | GET | `/api/performances/{performanceId}/queue/auth-code` | 인증번호 발급 | 로그인 | 다은 |
+| M15 | POST | `/api/performances/{performanceId}/queue/verify` | 인증번호 확인 | 로그인 | 다은 |
+| M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 
 ---
 
@@ -137,6 +143,12 @@
 - 성공: `200` `{ performanceList: Performance[], totalCount: number }`. totalCount는 이 장르 전체 개수(페이지 수 = ceil(totalCount / 10)). 마지막 페이지를 넘기면 빈 배열
 - 오류: `400 BAD_REQUEST` page가 숫자가 아니거나 1보다 작을 때
 
+### `GET /api/performances/{performanceId}` 공연 상세
+로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
+- 경로·쿼리: `performanceId` number 필수
+- 성공: `200` `{ performance: Performance, gradeList: SeatGrade[] }`. [Performance](#performance), [SeatGrade](#seatgrade). gradeList는 비싼 등급부터
+- 오류: `404 NOT_FOUND` 없는 공연, 또는 미승인 공연을 등록자가 아닌 사람(비로그인 포함)이 볼 때 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+
 ### `POST /api/performances` 공연 등록
 
 공연 등록(M9)과 좌석 배치(M20)를 **한 번의 요청, 한 트랜잭션**으로 저장합니다. 공연은 심사중(`P`) 상태로 생성되고, 중간에 실패하면 DB는 롤백되고 이미 저장된 파일도 삭제됩니다. 좌석 상태는 항상 `AVAILABLE`로 서버가 고정합니다.
@@ -147,6 +159,41 @@
   - `poster` 선택 · 포스터 · jpg/jpeg/png/webp · 5MB 이하
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
+
+## QueueController
+
+### `POST /api/performances/{performanceId}/queue` 대기열 진입
+이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다. 입장 후 보안문자 확인 전에는 2분, 확인 후에는 15분이 지나면 만료되어 다시 줄을 서야 합니다.
+- 경로: `performanceId` number 필수
+- 요청: 없음
+- 성공: `200` [QueueStatus](#응답-객체)
+- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전 · `404 NOT_FOUND` 없는 공연 또는 승인되지 않은 공연
+
+### `GET /api/performances/{performanceId}/queue/status` 대기 순번 확인
+대기열에 없거나 시간이 지났으면 EXPIRED를 돌려줍니다.
+- 경로: `performanceId` number 필수
+- 성공: `200` [QueueStatus](#응답-객체)
+
+### `GET /api/performances/{performanceId}/queue/auth-code` 인증번호 발급
+호출할 때마다 새 코드로 바뀝니다.
+- 경로: `performanceId` number 필수
+- 성공: `200` `{ "authCodeImage": string }` (PNG data URI)
+- 오류: `409 CONFLICT` 아직 입장 차례 아님 · `403 ENTRY_REQUIRED` 대기열에 없거나 입장 시간 만료
+
+### `POST /api/performances/{performanceId}/queue/verify` 인증번호 확인
+성공하면 세션에 예매 입장 권한을 15분간 저장합니다. 한 번 확인하면 코드는 폐기됩니다.
+- 경로: `performanceId` number 필수
+- 요청: `{ "authCode": string }`
+- 성공: `200` `{ "verified": boolean }` (불일치는 오류가 아니라 false)
+- 오류: `400 BAD_REQUEST` 빈 값 · `409 CONFLICT` 입장 차례 아님 · `403 ENTRY_REQUIRED` 입장 시간 만료
+
+## NotificationController
+
+### `GET /api/notifications` 인앱 알림 목록 조회
+로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
+- 요청: 없음
+- 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 
 ---
 
@@ -221,6 +268,34 @@
 ```
 
 ---
+
+### QueueStatus
+```ts
+{
+  status: "WAITING" | "ADMITTED" | "EXPIRED"
+  position: number      // 대기 중일 때 내 순번(1부터), 아니면 0
+  totalWaiting: number  // 전체 대기자 수
+  verified: boolean     // ADMITTED이고 보안문자를 이미 통과했으면 true (이때는 인증 없이 좌석 화면으로 이동)
+}
+```
+
+### SeatGrade
+```ts
+{
+  gradeId: number
+  performanceId: number
+  gradeName: string     // 예: "R석"
+  price: number         // 원
+}
+```
+
+### NotificationResponse
+```ts
+{
+  notificationId: number
+  notificationType: string
+}
+```
 
 ## 요청 객체
 
