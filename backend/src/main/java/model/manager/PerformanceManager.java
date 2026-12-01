@@ -17,6 +17,7 @@ import model.dao.PerformanceDAO;
 import model.domain.Performance;
 import model.domain.SeatGrade;
 import model.domain.VenueRentalProof;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.dto.PerformanceRegisterRequest.GradeInput;
@@ -63,6 +64,11 @@ public class PerformanceManager {
         if (page < 1) {
             throw new ApiException(ErrorCode.BAD_REQUEST);
         }
+    }
+
+    // M8 내가 등록한 공연. 심사 상태와 상관없이 전부, 최근 등록 순 + 공연별 전체 좌석 수·잔여석 수
+    public List<MyPerformanceSummary> findMyPerformances(long registrantId) throws Exception {
+        return performanceDAO.findMyList(registrantId);
     }
 
     // viewerId는 로그인 안 했으면 null

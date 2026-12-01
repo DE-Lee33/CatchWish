@@ -1,5 +1,6 @@
 package controller;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
@@ -17,6 +18,7 @@ import common.auth.LoginMember;
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceListResponse;
 import model.dto.PerformanceRegisterRequest;
@@ -48,6 +50,14 @@ public class PerformanceController {
         return new PerformanceListResponse(
                 performanceManager.searchPerformances(keyword, genre, page),
                 performanceManager.countSearchResults(keyword, genre));
+    }
+
+    // M8 내가 등록한 공연 (마이페이지 내 공연 탭). 남의 공연을 못 보게 회원 번호는 요청이 아니라 세션에서만 꺼낸다
+    // 주소가 /{performanceId}와 같은 단계지만 Spring은 글자 그대로인 경로(mine)를 먼저 맞춘다
+    @LoginRequired
+    @GetMapping("/mine")
+    public List<MyPerformanceSummary> mine(HttpServletRequest request) throws Exception {
+        return performanceManager.findMyPerformances(LoginSession.require(request).memberId());
     }
 
     // 로그인 없이 부르지만, 미승인 공연은 등록자 본인인지 봐야 해서 세션이 있으면 memberId를 넘긴다
