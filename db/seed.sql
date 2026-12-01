@@ -622,8 +622,9 @@ FROM (
 
 -- 좌석 등록: 구역당 2행 x 5열 = 10석, 구역 첫 행 1~2열은 'B'(잔여석 시연용), 나머지는 'A'
 -- 배치도 전체를 하나의 격자로 보고 (행, 열)이 겹치지 않게 행 번호를 이어서 부여
---   구역 순서(SECTOR_ID 순) 1번째 = 1~2행, 2번째 = 3~4행, 3번째 = 5~6행 ...
+--   구역 문자 순서: A = 1~2행, B = 3~4행, C = 5~6행 ...  (구역명 첫 글자 기준)
 --   좌석번호도 전체 행 기준 (A구역: A-1-1 ~ A-2-5, B구역: B-3-1 ~ B-4-5)
+--   'A구역(...)' 형식의 구역만 대상 (대형 공연장 구역은 아래 1-2에서 따로 생성)
 -- ROW_NUM은 DDL 기준 VARCHAR2(10)이라 TO_CHAR 사용 (실제 컬럼이 NUMBER면 T.GROW로 변경)
 INSERT INTO SEAT (
     SEAT_ID, SEAT_LAYOUT_ID, ROW_NUM, COLUMN_NUM, SEAT_NUMBER, SEAT_STATUS, SECTOR_ID
@@ -636,22 +637,18 @@ SELECT SEQ_SEAT.NEXTVAL,
        CASE WHEN T.RW = 1 AND T.CL <= 2 THEN 'B' ELSE 'A' END,
        T.SECTOR_ID
 FROM (
-    SELECT S.SECTOR_ID, S.SEAT_LAYOUT_ID, S.LETTER,
-           (S.SEC_RN - 1) * 2 + RW.LVL AS GROW,
+    SELECT SC.SECTOR_ID, SC.SEAT_LAYOUT_ID,
+           SUBSTR(SC.SECTOR_NAME, 1, 1) AS LETTER,
+           (ASCII(SUBSTR(SC.SECTOR_NAME, 1, 1)) - 65) * 2 + RW.LVL AS GROW,
            RW.LVL AS RW,
            CL.LVL AS CL
-    FROM (
-        -- 순번은 이미 좌석이 있는 구역까지 포함해서 매겨야 재실행해도 행이 어긋나지 않음
-        SELECT SC.SECTOR_ID, SC.SEAT_LAYOUT_ID,
-               SUBSTR(SC.SECTOR_NAME, 1, 1) AS LETTER,
-               ROW_NUMBER() OVER (PARTITION BY SC.SEAT_LAYOUT_ID ORDER BY SC.SECTOR_ID) AS SEC_RN
-        FROM SECTOR SC
-        WHERE SC.SEAT_LAYOUT_ID IN (SELECT SEAT_LAYOUT_ID FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME LIKE 'DAO - %')
-    ) S
+    FROM SECTOR SC
     CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 2) RW
     CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 5) CL
-    WHERE NOT EXISTS (SELECT 1 FROM SEAT X WHERE X.SECTOR_ID = S.SECTOR_ID)
-    ORDER BY S.SEAT_LAYOUT_ID, S.SECTOR_ID, RW.LVL, CL.LVL
+    WHERE REGEXP_LIKE(SC.SECTOR_NAME, '^[A-Z]구역')
+      AND SC.SEAT_LAYOUT_ID IN (SELECT SEAT_LAYOUT_ID FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME LIKE 'DAO - %')
+      AND NOT EXISTS (SELECT 1 FROM SEAT X WHERE X.SECTOR_ID = SC.SECTOR_ID)
+    ORDER BY SC.SEAT_LAYOUT_ID, SC.SECTOR_ID, RW.LVL, CL.LVL
 ) T;
 
 -- 1-2. 대형 공연장 3개 (공연장 + 템플릿 배치 + 공연 배치 + 구역 + 좌석)
