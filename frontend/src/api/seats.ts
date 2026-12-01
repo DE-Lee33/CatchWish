@@ -13,9 +13,11 @@ export type Seat = {
 }
 
 // 서버 model.dto.SectorAvailabilityDTO
-type SectorAvailability = {
+export type SectorAvailability = {
   sectorId: number
   sectorName: string
+  // 공연 상세 gradeList의 gradeId. 선택 좌석 패널이 등급명·가격을 찾는 데 쓴다
+  gradeId: number
   totalSeats: number
   availableSeats: number
 }
