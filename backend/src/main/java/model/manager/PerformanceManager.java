@@ -40,15 +40,29 @@ public class PerformanceManager {
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
-        // DAO는 page가 1보다 작으면 IllegalArgumentException(500)을 던지므로 그 전에 400으로 막는다
-        if (page < 1) {
-            throw new ApiException(ErrorCode.BAD_REQUEST);
-        }
+        checkPage(page);
         return performanceDAO.findApprovedList(genre, page, PAGE_SIZE);
     }
 
     public int countPerformances(String genre) throws Exception {
         return performanceDAO.countApproved(genre);
+    }
+
+    // keyword가 없거나 비면 DAO가 전체로 검색한다 (DECISIONS "빈 검색어")
+    public List<Performance> searchPerformances(String keyword, String genre, int page) throws Exception {
+        checkPage(page);
+        return performanceDAO.search(keyword, genre, page, PAGE_SIZE);
+    }
+
+    public int countSearchResults(String keyword, String genre) throws Exception {
+        return performanceDAO.countSearch(keyword, genre);
+    }
+
+    // DAO는 page가 1보다 작으면 IllegalArgumentException(500)을 던지므로 그 전에 400으로 막는다
+    private void checkPage(int page) {
+        if (page < 1) {
+            throw new ApiException(ErrorCode.BAD_REQUEST);
+        }
     }
 
     // viewerId는 로그인 안 했으면 null

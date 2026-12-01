@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.PerformanceMapper">
+
+  <!-- 목록·개수가 같은 조건을 써야 페이지 수가 맞아서 한 조각으로 둔다 -->
+  <sql id="searchCondition">
+    <!-- %는 값 쪽에 붙인다. #{}는 ?로 바인딩되므로 검색어에 따옴표가 있어도 SQL이 깨지지 않는다 -->
+    <bind name="pattern" value="'%' + keyword + '%'"/>
+     WHERE APPROVAL_STATUS = #{status}
+       AND SHOW_AT >= SYSDATE
+       AND (PERFORMANCE_NAME LIKE #{pattern} OR CAST_INFO LIKE #{pattern})
+    <!-- 장르가 비었으면 이 줄 자체를 SQL에서 뺀다 (JDBC appendGenre의 isBlank와 같은 기준) -->
+    <if test="genre != null and genre.trim() != ''">
+       AND GENRE = #{genre}
+    </if>
+  </sql>
+
+  <!-- PerformanceDAO.findPage(JDBC)와 같은 ROWNUM 페이징. 컬럼 → 필드는 mapUnderscoreToCamelCase, 승인 상태는 CodeEnumTypeHandler -->
+  <select id="selectSearchList" resultType="model.domain.Performance">
+    SELECT * FROM (
+      SELECT ROWNUM AS RN, t.* FROM (
+        SELECT * FROM PERFORMANCE
+        <include refid="searchCondition"/>
+         ORDER BY SHOW_AT
+      ) t WHERE ROWNUM &lt;= #{endRow}
+    ) WHERE RN &gt; #{startRow}
+  </select>
+
+  <select id="countSearch" resultType="int">
+    SELECT COUNT(*) FROM PERFORMANCE
+    <include refid="searchCondition"/>
+  </select>
+</mapper>
