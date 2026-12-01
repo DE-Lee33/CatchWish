@@ -21,6 +21,11 @@ public class SeatManagerTest {
 	private static class FakePerformanceDAO extends PerformanceDAO {
 		Long seatLayoutId;
 
+		// 검색을 안 부르는 테스트라 매퍼는 필요 없다
+		FakePerformanceDAO() {
+			super(null);
+		}
+
 		@Override
 		public Long findSeatLayoutId(long performanceId) {
 			return seatLayoutId;

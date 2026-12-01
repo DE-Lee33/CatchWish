@@ -32,7 +32,7 @@ public class QueueManagerTest {
         int entrySeconds = 900;
 
         TestQueueManager() {
-            super(new QueueDAO(), new PerformanceDAO());
+            super(new QueueDAO(), new PerformanceDAO(null));
         }
 
         @Override

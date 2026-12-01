@@ -39,6 +39,7 @@
 | M13 | PUT | `/api/wishlist/{id}/priority` | 우선순위 변경 | 로그인 | 다은 |
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
 | M4 | GET | `/api/performances` | 공연 목록 (장르, 페이지) | - | 현지 |
+| M5 | GET | `/api/performances/search` | 공연 검색 (공연명·출연진, 장르, 페이지) | - | 현지 |
 | M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M24 | GET | `/api/performances/{performanceId}/seats` | 좌석 배치도 (구역별 잔여석 + 좌석 전체) | 로그인 | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
@@ -144,6 +145,12 @@
 - 성공: `200` `{ performanceList: Performance[], totalCount: number }`. totalCount는 이 장르 전체 개수(페이지 수 = ceil(totalCount / 10)). 마지막 페이지를 넘기면 빈 배열
 - 오류: `400 BAD_REQUEST` page가 숫자가 아니거나 1보다 작을 때
 
+### `GET /api/performances/search` 공연 검색
+공연명 또는 출연진에 검색어가 들어간 공연을 찾습니다(부분 일치). 범위·정렬·페이지 크기는 [공연 목록](#get-apiperformances-공연-목록)과 같습니다(승인됐고 공연 전, 공연 일시 순, 10개씩). MyBatis로 조회합니다.
+- 경로·쿼리: `keyword` string 선택(앞뒤 공백 제거, 없거나 비면 전체) · `genre` string 선택(없거나 비면 전체) · `page` number 선택(기본 1)
+- 성공: `200` `{ performanceList: Performance[], totalCount: number }`. totalCount는 이 검색 조건의 전체 개수. 결과가 없으면 빈 배열과 0
+- 오류: `400 BAD_REQUEST` page가 숫자가 아니거나 1보다 작을 때
+
 ### `GET /api/performances/{performanceId}` 공연 상세
 로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
 - 경로·쿼리: `performanceId` number 필수
@@ -164,10 +171,10 @@
 ## SeatController
 
 ### `GET /api/performances/{performanceId}/seats` 좌석 배치도
-공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 예매 입장 권한(`403 ENTRY_REQUIRED`) 확인은 대기열(M14·M15) 머지 후 추가합니다.
+공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 대기열에서 인증번호를 통과한 세션(예매 입장 권한, 15분)만 볼 수 있습니다.
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[] }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순
-- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ## QueueController
 
