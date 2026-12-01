@@ -272,4 +272,79 @@ public class QueueDAO {
             jdbcUtil.close();
         }
     }
+    
+    // 8. 입장(A) 상태의 만료 처리 (인증 전·후 시간을 따로 적용)
+    /**
+     * 입장(A) 상태의 만료 처리.
+     * 보안문자 확인 전(N/NULL)은 turnTimeoutSeconds, 통과한 사람(Y)은 entrySeconds(입장 권한 시간)가 지나면 E로 바꾼다.
+     */
+    public int expireStaleTurns(Long performanceId, int turnTimeoutSeconds, int entrySeconds) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    "UPDATE QUEUE SET STATUS = ? "
+                    + "WHERE PERFORMANCE_ID = ? AND STATUS = ? "
+                    + "AND COALESCE(ADMITTED_AT, CREATED_AT) < "
+                    + "SYSDATE - (CASE WHEN IS_VERIFIED = 'Y' THEN ? ELSE ? END) / 86400",
+                    new Object[] { QueueStatus.EXPIRED.getCode(), performanceId, QueueStatus.TURN.getCode(),
+                            entrySeconds, turnTimeoutSeconds });
+            int result = jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+            return result;
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 9. 현재 정원을 차지한 인원 (입장 상태 전체)
+    /** 입장(A) 상태 전체. 보안문자 통과자(IS_VERIFIED='Y')도 입장 권한 시간 동안 포함한다. */
+    public int countActiveTurns(Long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    "SELECT COUNT(*) FROM QUEUE WHERE PERFORMANCE_ID = ? AND STATUS = ?",
+                    new Object[] { performanceId, QueueStatus.TURN.getCode() });
+            ResultSet rs = jdbcUtil.executeQuery();
+            return rs.next() ? rs.getInt(1) : 0;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 10. 순번이 빠른 대기자부터 limit명을 입장 처리
+    public int admitWaiting(Long performanceId, int limit)
+            throws Exception {
+
+        JDBCUtil jdbcUtil = new JDBCUtil();
+
+        String sql =
+                "UPDATE QUEUE SET STATUS = ?, ADMITTED_AT = SYSDATE " +
+                "WHERE QUEUE_ID IN (" +
+                "SELECT QUEUE_ID FROM (" +
+                "SELECT QUEUE_ID FROM QUEUE " +
+                "WHERE PERFORMANCE_ID = ? AND STATUS = ? " +
+                "ORDER BY POSITION) " +
+                "WHERE ROWNUM <= ?)";
+
+        try {
+            jdbcUtil.setSqlAndParameters(sql, new Object[] {
+                    QueueStatus.TURN.getCode(), performanceId,
+                    QueueStatus.WAITING.getCode(), limit
+            });
+
+            int result = jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+
+            return result;
+
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
 }
