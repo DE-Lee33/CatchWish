@@ -95,7 +95,7 @@ public class PerformanceManager {
                 p.setPosterUrl(posterFile.getWebPath());
             }
 
-            // 2. 공연 (심사중 P)
+            // 2. 공연 (심사중 P) -> TEMP: 즉시 승인(A)
             p.setRegistrantId(registrantId);
             p.setVenueTemplateId(req.getVenueTemplateId());
             p.setPerformanceName(req.getPerformanceName());
