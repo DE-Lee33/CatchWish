@@ -11,6 +11,9 @@
 --                    * 배치 이름은 seed.sql과 같은 'DAO - ' / 'DAO TPL - ' 접두어 사용
 --                    * 연결 공연: 락 페스티벌 리턴즈, 뮤지컬 시간의 정거장, 새해 카운트다운 콘서트
 --   PART C. CHECK  : 겹침 0건 / 대형 공연장 구역·좌석 수 확인
+--   PART D. UPDATE : 대형 공연장 3개 공연의 공연장 이름/주소 + 대관 증빙 파일명 정리
+--                    * seed.sql에서 바뀐 값을 이미 들어간 DB에 반영 (PART A, B는 반영 완료, 이 파트만 실행)
+--                    * 공연 이름 기준으로 덮어쓰므로 여러 번 실행해도 결과 동일
 -- 선행: 현지 seed(공연·등급), 기존 재원 seed(공연장·배치·구역·좌석)가 들어가 있어야 함
 -- =========================================================
 
@@ -197,3 +200,50 @@ WHERE SL.IS_TEMPLATE = 'N'
   AND V.VENUE_NAME IN ('위시 스타디움', '위시 대극장', '위시 돔 아레나')
 GROUP BY V.VENUE_NAME, V.VENUE_CAPACITY, SL.SEAT_LAYOUT_NAME
 ORDER BY V.VENUE_NAME;
+
+-- =========================================================
+-- PART D. UPDATE : 대형 공연장 3개 공연의 공연장 이름/주소 + 대관 증빙 파일명 정리
+--   seed.sql에서 바뀐 값을 이미 들어간 DB에 반영 (PART A, B는 반영 완료, 이 파트만 실행)
+--   공연 이름 기준으로 덮어쓰므로 여러 번 실행해도 결과 동일
+-- =========================================================
+MERGE INTO PERFORMANCE P
+USING (
+    SELECT '락 페스티벌 리턴즈' AS PNAME, '위시 스타디움' AS VNAME,
+           '서울특별시 가상구 스타디움로 100' AS VADDR FROM DUAL
+    UNION ALL
+    SELECT '새해 카운트다운 콘서트', '위시 돔 아레나', '서울특별시 가상구 돔로 1' FROM DUAL
+    UNION ALL
+    SELECT '뮤지컬 시간의 정거장', '위시 대극장', '서울특별시 가상구 무대로 50' FROM DUAL
+) T
+ON (P.PERFORMANCE_NAME = T.PNAME
+    AND P.REGISTRANT_ID IN (SELECT MEMBER_ID FROM MEMBER WHERE LOGIN_ID LIKE 'seed\_%' ESCAPE '\'))
+WHEN MATCHED THEN UPDATE
+    SET P.VENUE_NAME    = T.VNAME,
+        P.VENUE_ADDRESS = T.VADDR;
+
+MERGE INTO VENUE_RENTAL_PROOF R
+USING (
+    SELECT P.PERFORMANCE_ID, T.FNAME
+    FROM PERFORMANCE P
+    JOIN (
+        SELECT '락 페스티벌 리턴즈' AS PNAME, '대관확인서_위시스타디움.pdf' AS FNAME FROM DUAL
+        UNION ALL
+        SELECT '새해 카운트다운 콘서트', '대관확인서_위시돔아레나.pdf' FROM DUAL
+        UNION ALL
+        SELECT '뮤지컬 시간의 정거장', '대관확인서_위시대극장.pdf' FROM DUAL
+    ) T ON T.PNAME = P.PERFORMANCE_NAME
+    WHERE P.REGISTRANT_ID IN (SELECT MEMBER_ID FROM MEMBER WHERE LOGIN_ID LIKE 'seed\_%' ESCAPE '\')
+) X
+ON (R.PERFORMANCE_ID = X.PERFORMANCE_ID)
+WHEN MATCHED THEN UPDATE
+    SET R.ORIGINAL_FILE_NAME = X.FNAME;
+
+COMMIT;
+
+-- 확인 (예상: 공연장 이름이 VENUE 이름과 모두 일치, 3건)
+SELECT P.PERFORMANCE_NAME, P.VENUE_NAME, P.VENUE_ADDRESS, R.ORIGINAL_FILE_NAME,
+       CASE WHEN EXISTS (SELECT 1 FROM VENUE V WHERE V.VENUE_NAME = P.VENUE_NAME
+                           AND V.VENUE_ADDRESS = P.VENUE_ADDRESS) THEN 'Y' ELSE 'N' END AS VENUE_MATCH
+FROM PERFORMANCE P
+LEFT JOIN VENUE_RENTAL_PROOF R ON R.PERFORMANCE_ID = P.PERFORMANCE_ID
+WHERE P.PERFORMANCE_NAME IN ('락 페스티벌 리턴즈', '새해 카운트다운 콘서트', '뮤지컬 시간의 정거장');

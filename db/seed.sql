@@ -343,7 +343,7 @@ BEGIN
                       'A', v_admin, NULL, d - 18, d - 20);
     add_grade(v_pid, '지정석', 132000);
     add_grade(v_pid, '스탠딩', 110000);
-    add_proof(v_pid, '/upload/proof/seed_c6.pdf', '대관확인서_캐치위시아레나_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_c6.pdf', '대관확인서_위시스타디움.pdf',
               d + 60 + 5/24, d + 60 + 23/24, d - 20);
 
     v_pid := add_perf(v_host3, '클래식 갈라 콘서트', 'CONCERT', '캐치위시 필하모닉',
@@ -364,7 +364,7 @@ BEGIN
                       'A', v_admin, NULL, d - 3, d - 5);
     add_grade(v_pid, 'VIP', 154000);
     add_grade(v_pid, 'R',   132000);
-    add_proof(v_pid, '/upload/proof/seed_c8.pdf', '대관확인서_한강라이브센터_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_c8.pdf', '대관확인서_위시돔아레나.pdf',
               d + 44 + 12/24, d + 45 + 6/24, d - 5);
 
     v_pid := add_perf(v_host3, '가을 소풍 콘서트', 'CONCERT', '피크닉 밴드',
@@ -395,7 +395,7 @@ BEGIN
                       'A', v_admin, NULL, d - 9, d - 11);
     add_grade(v_pid, 'R', 120000);
     add_grade(v_pid, 'S',  90000);
-    add_proof(v_pid, '/upload/proof/seed_m2.pdf', '대관확인서_아트센터_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_m2.pdf', '대관확인서_위시대극장.pdf',
               d + 35 + 9/24, d + 36 + 3/24, d - 11);
 
     v_pid := add_perf(v_host3, '뮤지컬 고양이 탐정', 'MUSICAL', '노은채, 백시우',
