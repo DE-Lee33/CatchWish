@@ -86,11 +86,6 @@ export default function QueuePage() {
     }
   }, [queue, goSeats])
 
-  // ... 렌더링에서
-  {queue?.status === 'ADMITTED' && !queue.verified && (
-    <AuthCodeModal performanceId={id} onVerified={goSeats} onExpired={goDetail} />
-  )}
-
   return (
     <main>
       <h1>예매 대기열</h1>
@@ -101,7 +96,7 @@ export default function QueuePage() {
         </button>
       )}
       {queue && <WaitingQueueScreen queue={queue} />}
-      {queue?.status === 'ADMITTED' && (
+      {queue?.status === 'ADMITTED' && !queue.verified && (
         <AuthCodeModal performanceId={id} onVerified={goSeats} onExpired={goDetail} />
       )}
     </main>
