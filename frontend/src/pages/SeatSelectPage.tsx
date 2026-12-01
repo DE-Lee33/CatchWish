@@ -23,6 +23,11 @@ function availableSelection(seatList: Seat[], selectedSeatIds: ReadonlySet<numbe
   return new Set([...selectedSeatIds].filter((seatId) => availableIds.has(seatId)))
 }
 
+// 공연 최대 매수에서 이미 확정한 매수를 뺀 것. 관리자가 최대 매수를 줄였을 수도 있어 0 아래로는 안 내려가게
+function remainingTickets(loaded: Loaded): number {
+  return Math.max(0, loaded.maxTicketsPerMember - loaded.myBookedCount)
+}
+
 function SeatSelectPage() {
   const { performanceId = '' } = useParams()
   const location = useLocation()
@@ -104,14 +109,14 @@ function SeatSelectPage() {
     setRetryCount((count) => count + 1)
   }
 
-  // 이미 예매한 매수는 화면이 모른다. 그것까지 더한 최종 검사는 서버 선점 API(#39)가 한다
+  // 이미 확정한 매수를 뺀 만큼만 고르게 한다. 그사이 다른 탭에서 결제한 것까지 포함한 최종 검사는 서버 선점 API가 한다
   function toggleSeat(seatId: number) {
     if (!loaded) return
     // 선점당해 빠진 좌석은 다음 클릭 때 선택 목록에서도 정리된다
     const next = availableSelection(loaded.seatList, selectedSeatIds)
     if (next.has(seatId)) {
       next.delete(seatId)
-    } else if (next.size >= loaded.maxTicketsPerMember) {
+    } else if (next.size >= remainingTickets(loaded)) {
       setLimitReached(true)
       return
     } else {
@@ -176,15 +181,21 @@ function SeatSelectPage() {
   if (!loaded) return <p>불러오는 중...</p>
 
   const selection = availableSelection(loaded.seatList, selectedSeatIds)
+  const remaining = remainingTickets(loaded)
   const lostCount = selectedSeatIds.size - selection.size
 
   return (
     <section>
       <h1>좌석 선택</h1>
       <p>
-        선택 {selection.size} / 최대 {loaded.maxTicketsPerMember}석
+        {loaded.myBookedCount > 0 && `이미 ${loaded.myBookedCount}석 예매 · `}선택 {selection.size} / 남은 {remaining}석
       </p>
-      {limitReached && <p role="alert">1인당 최대 {loaded.maxTicketsPerMember}석까지 선택할 수 있습니다.</p>}
+      {remaining === 0 && <p role="alert">이미 1인 최대 매수({loaded.maxTicketsPerMember}석)를 예매했습니다.</p>}
+      {limitReached && remaining > 0 && (
+        <p role="alert">
+          1인당 최대 {loaded.maxTicketsPerMember}석까지 예매할 수 있어 {remaining}석만 더 선택할 수 있습니다.
+        </p>
+      )}
       {lostCount > 0 && <p role="alert">선택한 좌석 중 {lostCount}석이 다른 사람이 먼저 예매해 선택에서 뺐습니다.</p>}
       {holdError && <p role="alert">{holdError}</p>}
       {/* 좌석 맵은 남은 너비를 다 쓰고(화면에 맞춤 계산 기준), 패널은 오른쪽에 고정 너비로 둔다 */}

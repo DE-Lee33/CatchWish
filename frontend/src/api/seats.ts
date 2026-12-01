@@ -26,6 +26,8 @@ export type SectorAvailability = {
 export type PerformanceSeats = {
   sectorList: SectorAvailability[]
   seatList: Seat[]
+  // 내가 이 공연에서 이미 확정한 좌석 수. 선점 API 매수 검사와 같은 기준
+  myBookedCount: number
 }
 
 // 비로그인 401, 대기열 입장 권한 없음·만료 403 ENTRY_REQUIRED, 없는 공연·배치도 없는 공연 404, 숫자 아닌 id 400 (docs/API.md)
