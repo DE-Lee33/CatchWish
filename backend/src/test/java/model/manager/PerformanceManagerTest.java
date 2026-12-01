@@ -20,6 +20,7 @@ public class PerformanceManagerTest {
 
 	// DB 없이 Manager가 DAO에 무엇을 넘기는지만 확인하려고 받은 값을 기억하는 가짜 DAO
 	private static class FakePerformanceDAO extends PerformanceDAO {
+		String keyword;
 		String genre;
 		int page;
 		int size;
@@ -33,6 +34,15 @@ public class PerformanceManagerTest {
 
 		@Override
 		public List<Performance> findApprovedList(String genre, int page, int size) {
+			this.genre = genre;
+			this.page = page;
+			this.size = size;
+			return List.of();
+		}
+
+		@Override
+		public List<Performance> search(String keyword, String genre, int page, int size) {
+			this.keyword = keyword;
 			this.genre = genre;
 			this.page = page;
 			this.size = size;
@@ -65,6 +75,22 @@ public class PerformanceManagerTest {
 	@Test
 	public void 페이지가_1보다_작으면_BAD_REQUEST() {
 		ApiException ex = assertThrows(ApiException.class, () -> performanceManager.findPerformanceList(null, 0));
+		assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+	}
+
+	@Test
+	public void 검색어와_장르_페이지를_한_페이지_10개로_DAO에_넘긴다() throws Exception {
+		performanceManager.searchPerformances("별빛", "MUSICAL", 3);
+
+		assertEquals("별빛", performanceDAO.keyword);
+		assertEquals("MUSICAL", performanceDAO.genre);
+		assertEquals(3, performanceDAO.page);
+		assertEquals(10, performanceDAO.size);
+	}
+
+	@Test
+	public void 검색_페이지가_1보다_작으면_BAD_REQUEST() {
+		ApiException ex = assertThrows(ApiException.class, () -> performanceManager.searchPerformances("별빛", null, 0));
 		assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
 	}
 
