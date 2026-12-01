@@ -33,6 +33,7 @@
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
+| M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
 | M13 | GET | `/api/wishlist` | 위시리스트 조회 | 로그인 | 다은 |
 | M13 | DELETE | `/api/wishlist/{id}` | 위시리스트 삭제 | 로그인 | 다은 |
@@ -109,6 +110,14 @@
   - `409 SEAT_ALREADY_HELD` 다른 회원이 이미 선점한 좌석
   - `400 MAX_TICKETS_EXCEEDED` 최대 예매 가능 매수 초과
 
+## PaymentController
+
+### `POST /api/payments` 결제 확정
+선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다.
+- 요청: `{ "bookingId": number, "paymentMethod": "CARD" | "BANK_TRANSFER" }`
+- 성공: `200` [PaymentResponse](#paymentresponse)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` bookingId 누락·결제 수단이 목록에 없음 · `409 HOLD_EXPIRED` 선점 시간 만료, 이미 결제됨, 내 예매가 아님, 없는 예매 (구분하지 않음)
+
 ## WishlistController
 
 ### `POST /api/wishlist` 위시리스트 등록
@@ -175,7 +184,7 @@
 ### `GET /api/performances/{performanceId}/seats` 좌석 배치도
 공연장 전체를 한 번에 그릴 수 있게 구역별 잔여석과 **좌석 전체**를 줍니다. 좌석의 `rowNum`·`columnNum`은 배치도 전체에서 겹치지 않는 위치(편집기 규칙)라 화면의 (행, 열)로 그대로 씁니다. 대기열에서 인증번호를 통과한 세션(예매 입장 권한, 15분)만 볼 수 있습니다.
 - 경로·쿼리: `performanceId` number 필수
-- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[] }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순
+- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순. myBookedCount는 로그인한 회원이 이 공연에서 이미 확정(`C`)한 좌석 수(선점 API 매수 검사와 같은 기준)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ## QueueController
@@ -303,6 +312,18 @@
   seatIds: number[]
   holdExpiresAt: number    // 만료 시각 (Unix epoch milliseconds)
   remainingSeconds: number // 남은 선점 시간 (초)
+}
+```
+
+---
+
+### PaymentResponse
+
+```ts
+{
+  bookingId: number
+  paymentAmount: number  // 실제 결제된 금액 (원, 좌석 가격 합)
+  paymentMethod: string  // CARD | BANK_TRANSFER
 }
 ```
 
