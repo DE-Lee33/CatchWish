@@ -33,7 +33,7 @@ public class SeatControllerTest {
         Long requestedPerformanceId;
 
         StubSeatManager() {
-            super(null, null, null);
+            super(null, null, null, null);
         }
 
         @Override
