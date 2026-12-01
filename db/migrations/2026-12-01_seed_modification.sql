@@ -1,5 +1,4 @@
 -- DB 반영 완료. 재실행 금지
--- 반영 내용: CANCELED_TICKET_SCHEDULE에 알림 처리 시각을 기록하는 NOTIFICATION_PROCESSED_AT(DATE) 컬럼을 추가했습니다.
 -- =========================================================
 -- 재원 seed 패치 (이미 들어간 데이터에 UPDATE / INSERT만 수행, 삭제 없음)
 --   PART A. UPDATE : 'DAO - ...' 4개 공연 배치의 구역별 행 겹침 해소
