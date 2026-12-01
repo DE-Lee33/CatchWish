@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import common.auth.LoginCheckInterceptor;
 
@@ -17,9 +18,10 @@ import common.auth.LoginCheckInterceptor;
  * - 로그인 확인 인터셉터: /api/** 중 @LoginRequired가 붙은 메서드만 검사
  * CORS는 Vite 프록시를 쓰므로 설정하지 않는다 (수정사항 12).
  */
+@EnableScheduling
 @Configuration
 @EnableWebMvc
-@ComponentScan(basePackages = { "controller", "model.manager", "model.dao", "model.storage", "common" })
+@ComponentScan(basePackages = { "controller", "model.manager", "model.dao", "model.storage", "common", "scheduler" })
 public class WebConfig implements WebMvcConfigurer {
     
     @Override

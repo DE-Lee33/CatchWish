@@ -14,6 +14,7 @@ import org.junit.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import common.error.ApiException;
+import common.error.ErrorCode;
 import controller.config.MyBatisConfig;
 import model.dao.JDBCUtil;
 import model.dao.SeatDAO;
@@ -84,7 +85,7 @@ public class VenueManagerTest {
             manager.findTemplate(Long.MAX_VALUE);
             fail("ApiException이 나와야 합니다.");
         } catch (ApiException expected) {
-            // NOT_FOUND (코드 확인은 ApiException의 getter 이름에 맞춰 추가)
+            assertEquals(ErrorCode.NOT_FOUND, expected.getErrorCode());
         }
     }
 
@@ -96,6 +97,7 @@ public class VenueManagerTest {
             manager.findTemplate(Long.parseLong(id));
             fail("공연 전용 배치도는 조회되면 안 됩니다.");
         } catch (ApiException expected) {
+            assertEquals(ErrorCode.NOT_FOUND, expected.getErrorCode());
         }
     }
 

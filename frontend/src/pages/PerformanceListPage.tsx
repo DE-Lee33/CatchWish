@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { fetchPerformances, GENRES, PAGE_SIZE, type PerformanceList } from '../api/performances.ts'
+import { fetchPerformances, genreLabel, PAGE_SIZE, type PerformanceList } from '../api/performances.ts'
 import GenreTabs from '../components/performance/GenreTabs.tsx'
 import Pagination from '../components/performance/Pagination.tsx'
 import PerformanceCard from '../components/performance/PerformanceCard.tsx'
@@ -66,10 +66,9 @@ function PerformanceListPage() {
     if (!loaded) return <p>불러오는 중...</p>
     // 목록이 비어도 공연이 있으면 주소의 page가 마지막 페이지를 넘은 것이라 문구를 나누고 페이지 버튼은 남긴다
     if (loaded.totalCount === 0) return <p>등록된 공연이 없습니다.</p>
-    const genreLabel = GENRES.find(({ code }) => code === genre)?.label ?? genre
     return (
       <>
-        <p>{genreLabel} · 총 {loaded.totalCount}개 공연</p>
+        <p>{genreLabel(genre)} · 총 {loaded.totalCount}개 공연</p>
         {loaded.performanceList.length === 0 ? (
           <p>없는 페이지입니다. 아래 번호를 눌러 이동해주세요.</p>
         ) : (

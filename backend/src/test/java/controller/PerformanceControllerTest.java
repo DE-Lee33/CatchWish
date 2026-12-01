@@ -33,6 +33,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
 import model.domain.Performance;
+import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.manager.PerformanceManager;
 
@@ -49,6 +50,7 @@ public class PerformanceControllerTest {
         RuntimeException toThrow;
         String genre;
         int page;
+        Long viewerId;
 
         StubManager() { super(null, null, null); }
 
@@ -76,6 +78,16 @@ public class PerformanceControllerTest {
         @Override
         public int countPerformances(String genre) {
             return 23;
+        }
+
+        // 상세 HTTP 처리만 확인하려고 세션에서 꺼낸 viewerId를 기억한다 (공개 규칙은 PerformanceManagerTest에서 확인)
+        @Override
+        public PerformanceDetailResponse findPerformance(long performanceId, Long viewerId) {
+            this.viewerId = viewerId;
+            if (toThrow != null) throw toThrow;
+            Performance performance = new Performance();
+            performance.setPerformanceId(performanceId);
+            return new PerformanceDetailResponse(performance, List.of());
         }
     }
 
@@ -207,5 +219,37 @@ public class PerformanceControllerTest {
     @Test
     public void 페이지가_숫자가_아니면_400() throws Exception {
         mockMvc.perform(get("/api/performances").param("page", "abc")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    public void 상세는_비로그인이면_viewerId_null로_부른다() throws Exception {
+        String json = mockMvc.perform(get("/api/performances/3"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        JsonNode body = objectMapper.readTree(json);
+        assertEquals(3L, body.get("performance").get("performanceId").asLong());
+        assertTrue(body.get("gradeList").isArray());
+        assertNull(manager.viewerId);
+    }
+
+    @Test
+    public void 상세는_로그인하면_세션_회원번호를_넘긴다() throws Exception {
+        mockMvc.perform(get("/api/performances/3").session(login())).andExpect(status().isOk());
+
+        assertEquals(Long.valueOf(42L), manager.viewerId);
+    }
+
+    @Test
+    public void 상세에서_Manager가_NOT_FOUND면_404() throws Exception {
+        manager.toThrow = new ApiException(ErrorCode.NOT_FOUND);
+
+        mockMvc.perform(get("/api/performances/3"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().string(containsString("\"code\":\"NOT_FOUND\"")));
+    }
+
+    @Test
+    public void 상세_id가_숫자가_아니면_400() throws Exception {
+        mockMvc.perform(get("/api/performances/abc")).andExpect(status().isBadRequest());
     }
 }
