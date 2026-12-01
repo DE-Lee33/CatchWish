@@ -267,6 +267,7 @@
 {
   sectorId: number
   sectorName: string
+  gradeId: number         // 이 구역의 좌석 등급. 공연 상세 gradeList의 gradeId와 같음 (등급명·가격 조회용)
   totalSeats: number      // 구역 전체 좌석 수
   availableSeats: number  // 예매가능(A) 좌석 수
 }

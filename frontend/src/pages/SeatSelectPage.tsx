@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { toApiError } from '../api/client.ts'
-import { fetchPerformance } from '../api/performances.ts'
+import { fetchPerformance, type SeatGrade } from '../api/performances.ts'
 import { fetchPerformanceSeats, type PerformanceSeats, type Seat } from '../api/seats.ts'
 import SeatLayout from '../components/seat/SeatLayout.tsx'
+import SelectedSeatPanel from '../components/seat/SelectedSeatPanel.tsx'
 
 type Loaded = PerformanceSeats & {
   maxTicketsPerMember: number
+  // 선택 좌석 패널의 등급명·가격. 공연 상세에서 한 번만 받고 폴링 때는 그대로 둔다
+  gradeList: SeatGrade[]
 }
 
 // M25 다른 사람이 선점·예매한 좌석이 회색으로 바뀌는 주기. 서버 처리 약 0.25초라 3초면 부담이 작다
@@ -40,7 +43,7 @@ function SeatSelectPage() {
       ([seats, detail]) => {
         if (ignore) return
         setErrorCode(null)
-        setLoaded({ ...seats, maxTicketsPerMember: detail.performance.maxTicketsPerMember })
+        setLoaded({ ...seats, maxTicketsPerMember: detail.performance.maxTicketsPerMember, gradeList: detail.gradeList })
       },
       (caught: unknown) => {
         if (!ignore) setErrorCode(toApiError(caught).code)
@@ -146,7 +149,20 @@ function SeatSelectPage() {
       </p>
       {limitReached && <p role="alert">1인당 최대 {loaded.maxTicketsPerMember}석까지 선택할 수 있습니다.</p>}
       {lostCount > 0 && <p role="alert">선택한 좌석 중 {lostCount}석이 다른 사람에게 선점되어 선택에서 뺐습니다.</p>}
-      <SeatLayout seatList={loaded.seatList} selectedSeatIds={selection} onSelect={toggleSeat} />
+      {/* 좌석 맵은 남은 너비를 다 쓰고(화면에 맞춤 계산 기준), 패널은 오른쪽에 고정 너비로 둔다 */}
+      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <SeatLayout seatList={loaded.seatList} selectedSeatIds={selection} onSelect={toggleSeat} />
+        </div>
+        <div style={{ width: 260, flexShrink: 0 }}>
+          <SelectedSeatPanel
+            selectedSeats={loaded.seatList.filter((seat) => selection.has(seat.seatId))}
+            sectorList={loaded.sectorList}
+            gradeList={loaded.gradeList}
+            onRemove={toggleSeat}
+          />
+        </div>
+      </div>
     </section>
   )
 }
