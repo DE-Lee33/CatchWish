@@ -62,6 +62,11 @@ function SeatSelectPage() {
     setSelectedSeatIds(next)
   }
 
+  // 주소를 직접 쳤거나 입장 권한 15분이 지났으면 정상 흐름인 대기열로 보낸다.
+  // replace라서 뒤로 가기를 눌러도 이 좌석 화면으로 되돌아오지 않는다 (DECISIONS "좌석 화면 입장 권한")
+  if (errorCode === 'ENTRY_REQUIRED') {
+    return <Navigate to={`/performances/${encodeURIComponent(performanceId)}/queue`} replace />
+  }
   // 로그인 후 이 좌석 화면으로 돌아오게 지금 주소를 redirect에 남긴다
   if (errorCode === 'AUTH_REQUIRED') {
     return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />

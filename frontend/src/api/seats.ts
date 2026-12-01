@@ -26,7 +26,7 @@ export type PerformanceSeats = {
   seatList: Seat[]
 }
 
-// 비로그인 401, 없는 공연·배치도 없는 공연 404, 숫자 아닌 id 400 (docs/API.md)
+// 비로그인 401, 대기열 입장 권한 없음·만료 403 ENTRY_REQUIRED, 없는 공연·배치도 없는 공연 404, 숫자 아닌 id 400 (docs/API.md)
 export async function fetchPerformanceSeats(performanceId: string): Promise<PerformanceSeats> {
   const response = await client.get<PerformanceSeats>(`/performances/${encodeURIComponent(performanceId)}/seats`)
   return response.data
