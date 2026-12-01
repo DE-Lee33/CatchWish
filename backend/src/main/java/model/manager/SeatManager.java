@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import common.error.ApiException;
 import common.error.ErrorCode;
+import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
 import model.dao.PerformanceDAO;
@@ -28,23 +29,37 @@ public class SeatManager {
     private final SeatLayoutDAO seatLayoutDAO;
     private final SeatDAO seatDAO;
     private final PerformanceDAO performanceDAO;
+    private final BookingDAO bookingDAO;
 
-    public SeatManager(BookingSeatDAO bookingSeatDAO, SeatLayoutDAO seatLayoutDAO, SeatDAO seatDAO, PerformanceDAO performanceDAO) {
+    public SeatManager(BookingSeatDAO bookingSeatDAO, SeatLayoutDAO seatLayoutDAO, SeatDAO seatDAO, PerformanceDAO performanceDAO,
+            BookingDAO bookingDAO) {
         this.bookingSeatDAO = bookingSeatDAO;
         this.seatLayoutDAO = seatLayoutDAO;
         this.seatDAO = seatDAO;
         this.performanceDAO = performanceDAO;
+        this.bookingDAO = bookingDAO;
     }
 
-    /** M24 좌석 배치도: 공연 → 배치도 번호 → 구역별 잔여석 + 좌석 전체 */
-    public PerformanceSeatsResponse findSeatLayout(long performanceId) throws Exception {
+    /** M24 좌석 배치도: 공연 → 배치도 번호 → 구역별 잔여석 + 좌석 전체 + 내가 이미 확정한 좌석 수 */
+    public PerformanceSeatsResponse findSeatLayout(long performanceId, long memberId) throws Exception {
         Long seatLayoutId = performanceDAO.findSeatLayoutId(performanceId);
         if (seatLayoutId == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "좌석 배치도가 없는 공연입니다.");
         }
         return new PerformanceSeatsResponse(
                 seatDAO.selectSectorAvailability(seatLayoutId),
-                seatDAO.selectSeatsByLayoutId(seatLayoutId));
+                seatDAO.selectSeatsByLayoutId(seatLayoutId),
+                countConfirmedSeats(memberId, performanceId));
+    }
+
+    // 선점 API의 매수 검사(BookingManager.hold)와 같은 쿼리를 써서 화면과 서버의 기준을 맞춘다. 조회만이라 commit 없음
+    private int countConfirmedSeats(long memberId, long performanceId) throws Exception {
+        JDBCUtil j = new JDBCUtil();
+        try {
+            return bookingDAO.countConfirmedSeats(j, memberId, performanceId);
+        } finally {
+            j.close();
+        }
     }
 
     /** 좌석 선점 + 예매 연결. 하나라도 실패하면 예외 → 호출자가 전체 롤백 */

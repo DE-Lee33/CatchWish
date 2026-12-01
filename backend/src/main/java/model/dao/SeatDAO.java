@@ -10,59 +10,28 @@ import org.springframework.stereotype.Repository;
 import model.domain.Seat;
 import model.domain.enums.SeatStatus;
 import model.dto.SectorAvailabilityDTO;
+import model.mapper.SeatMapper;
 
 @Repository
 public class SeatDAO {
-    //특정 좌석 배치도의 전체 좌석 조회
-    public List<Seat> selectSeatsByLayoutId(long seatLayoutId)
-            throws SQLException {
+    private final SeatMapper seatMapper;
 
-        String sql = "SELECT seat_id, seat_layout_id, sector_id, "
-                   + "row_num, column_num, seat_number, seat_status "
-                   + "FROM seat "
-                   + "WHERE seat_layout_id = ? "
-                   + "ORDER BY sector_id, row_num, column_num";
+    public SeatDAO(SeatMapper seatMapper) {
+        this.seatMapper = seatMapper;
+    }
 
-
-        List<Seat> seatList = new ArrayList<>();
-        JDBCUtil jdbcUtil = new JDBCUtil();  
-
+    // [MyBatis 변환] 특정 좌석 배치도의 전체 좌석 조회. 이름·반환 타입·throws는 기존과 동일
+    public List<Seat> selectSeatsByLayoutId(long seatLayoutId) throws SQLException {
         try {
-            jdbcUtil.setSqlAndParameters(sql, new Object[] { seatLayoutId });
-
-            ResultSet rs = jdbcUtil.executeQuery();
-
-            if (rs == null) {
-                throw new SQLException("좌석 배치도 조회 실패");
-            }
-
-            while (rs.next()) {
-                Seat seat = new Seat();
-
-                seat.setSeatId(rs.getLong("seat_id"));
-                seat.setSeatLayoutId(rs.getLong("seat_layout_id"));
-                seat.setSectorId(rs.getLong("sector_id"));
-                seat.setRowNum(rs.getString("row_num"));
-                seat.setColumnNum(rs.getLong("column_num"));
-                seat.setSeatNumber(rs.getString("seat_number"));
-                seat.setSeatStatus(SeatStatus.fromCode(rs.getString("seat_status")));
-
-                seatList.add(seat);
-            }
-
-            return seatList;
-
+            return seatMapper.selectSeatsByLayoutId(seatLayoutId);
         } catch (Exception ex) {
             if (ex instanceof SQLException) {
                 throw (SQLException) ex;
             }
             throw new SQLException("좌석 배치도 조회 실패", ex);
-
-        } finally {
-            jdbcUtil.close();
         }
     }
-
+    
     // 특정 좌석 배치도의 섹터별 잔여 좌석 조회
     public List<SectorAvailabilityDTO> selectSectorAvailability(long seatLayoutId)
             throws SQLException {

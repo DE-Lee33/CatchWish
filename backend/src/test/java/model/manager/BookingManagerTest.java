@@ -14,16 +14,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.AfterClass;
 import org.junit.Test;
 import org.junit.function.ThrowingRunnable;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import common.error.ApiException;
 import common.error.ErrorCode;
+import controller.config.MyBatisConfig;
 import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
 import model.dao.SeatLayoutDAO;
 import model.dto.BookingHoldResponse;
+import model.mapper.SeatLayoutMapper;
 
 /**
  * 실제 DB(테스트용)에 붙는 통합 테스트.
@@ -35,11 +39,17 @@ public class BookingManagerTest {
     static final long MEMBER_A = 239, MEMBER_B = 240; // A: signuptest01, B: jaewon0922
     static final long PERFORMANCE_ID = 113;
     static final List<Long> SEATS = Arrays.asList(367L, 368L, 369L);   // 이 공연의 좌석, 모두 'A' 상태
-
+    
+    private static final AnnotationConfigApplicationContext MYBATIS_CONTEXT =
+            new AnnotationConfigApplicationContext(MyBatisConfig.class);
+    private static final SeatLayoutMapper SEAT_LAYOUT_MAPPER =
+            MYBATIS_CONTEXT.getBean(SeatLayoutMapper.class);
+    
     private final BookingManager bookingManager =
             new BookingManager(new BookingDAO(), new SeatManager(
                     new BookingSeatDAO(),
-                    new SeatLayoutDAO(),
+                    new SeatLayoutDAO(SEAT_LAYOUT_MAPPER),
+                    null,
                     null,
                     null
             ));
@@ -273,5 +283,10 @@ public class BookingManagerTest {
 
     private static String bookingStatus(long bookingId) {
         return query("SELECT BOOKING_STATUS FROM BOOKING WHERE BOOKING_ID=" + bookingId);
+    }
+    
+    @AfterClass
+    public static void closeMyBatisContext() {
+        MYBATIS_CONTEXT.close();
     }
 }
