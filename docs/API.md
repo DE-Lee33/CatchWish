@@ -33,6 +33,7 @@
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
+| M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
 | M13 | GET | `/api/wishlist` | 위시리스트 조회 | 로그인 | 다은 |
 | M13 | DELETE | `/api/wishlist/{id}` | 위시리스트 삭제 | 로그인 | 다은 |
@@ -106,6 +107,14 @@
   - `404 NOT_FOUND` 존재하지 않는 공연 · 해당 공연에 속하지 않는 좌석
   - `409 SEAT_ALREADY_HELD` 다른 회원이 이미 선점한 좌석
   - `400 MAX_TICKETS_EXCEEDED` 최대 예매 가능 매수 초과
+
+## PaymentController
+
+### `POST /api/payments` 결제 확정
+선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다.
+- 요청: `{ "bookingId": number, "paymentMethod": "CARD" | "BANK_TRANSFER" }`
+- 성공: `200` [PaymentResponse](#paymentresponse)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` bookingId 누락·결제 수단이 목록에 없음 · `409 HOLD_EXPIRED` 선점 시간 만료, 이미 결제됨, 내 예매가 아님, 없는 예매 (구분하지 않음)
 
 ## WishlistController
 
@@ -280,6 +289,18 @@
   seatIds: number[]
   holdExpiresAt: number    // 만료 시각 (Unix epoch milliseconds)
   remainingSeconds: number // 남은 선점 시간 (초)
+}
+```
+
+---
+
+### PaymentResponse
+
+```ts
+{
+  bookingId: number
+  paymentAmount: number  // 실제 결제된 금액 (원, 좌석 가격 합)
+  paymentMethod: string  // CARD | BANK_TRANSFER
 }
 ```
 
