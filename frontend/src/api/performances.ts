@@ -53,6 +53,12 @@ export async function fetchPerformances(genre: string, page: number): Promise<Pe
   return response.data
 }
 
+// 공연명·출연진 부분 일치. keyword가 비면 서버가 전체를 준다 (docs/API.md)
+export async function searchPerformances(keyword: string, genre: string, page: number): Promise<PerformanceList> {
+  const response = await client.get<PerformanceList>('/performances/search', { params: { keyword, genre, page } })
+  return response.data
+}
+
 // 서버 model.domain.SeatGrade
 export type SeatGrade = {
   gradeId: number
@@ -71,4 +77,24 @@ export type PerformanceDetail = {
 export async function fetchPerformance(performanceId: string): Promise<PerformanceDetail> {
   const response = await client.get<PerformanceDetail>(`/performances/${encodeURIComponent(performanceId)}`)
   return response.data
+}
+
+// M8 내 공연 목록의 항목 한 건. 공연 정보와 좌석 집계 값을 함께 받는다.
+export type MyPerformanceSummary = {
+  performance: {
+    performanceId: number
+    performanceName: string
+    approvalStatus: 'P' | 'A' | 'R'
+  }
+  totalSeats: number
+  availableSeats: number
+}
+
+// 서버가 로그인 세션에서 회원 ID를 확인해 본인이 등록한 공연만 반환한다.
+export async function getMyPerformances(signal?: AbortSignal) {
+  const { data } = await client.get<MyPerformanceSummary[]>(
+    '/performances/mine',
+    { signal },
+  )
+  return data
 }

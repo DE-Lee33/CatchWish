@@ -48,7 +48,7 @@ public class CanceledTicketScheduleDAOTest {
         performance.setVenueName("테스트홀");
         performance.setVenueAddress("서울시 테스트구");
 
-        performanceId = new PerformanceDAO().create(performance);
+        performanceId = new PerformanceDAO(null).create(performance);
         assertTrue("테스트 공연 등록 실패", performanceId > 0);
     }
 

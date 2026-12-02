@@ -121,7 +121,7 @@ function SignupForm() {
       ))}
       {formError && <p role="alert">{formError}</p>}
       {!loginIdChecked && <p>아이디 중복확인 후 가입할 수 있습니다.</p>}
-      <button type="submit" disabled={submitting || !loginIdChecked}>
+      <button type="submit" className="button-primary" disabled={submitting || !loginIdChecked}>
         {submitting ? '가입 중...' : '가입하기'}
       </button>
     </form>

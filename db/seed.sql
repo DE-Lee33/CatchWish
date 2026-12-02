@@ -91,6 +91,7 @@ END;
 /
 
 -- 이전 DAO 테스트 배치 삭제 (BOOKING_SEAT가 연결된 배치는 삭제 제외, 공연장은 재사용)
+-- 대형 공연장 배치(DAO - 락 페스티벌 리턴즈 등)도 'DAO - %' 이름이라 함께 삭제됨
 DELETE FROM SEAT
 WHERE SEAT_LAYOUT_ID IN (
     SELECT SL.SEAT_LAYOUT_ID
@@ -338,11 +339,11 @@ BEGIN
     v_pid := add_perf(v_host3, '락 페스티벌 리턴즈', 'CONCERT', '크림슨 노이즈, 블랙 스완',
                       '하루 종일 이어지는 락 페스티벌.', 360,
                       d + 60 + 15/24, d - 10 + 20/24, d + 59 + 15/24, 4,
-                      '캐치위시 아레나', '서울특별시 가상구 공연로 1',
+                      '위시 스타디움', '서울특별시 가상구 스타디움로 100',
                       'A', v_admin, NULL, d - 18, d - 20);
     add_grade(v_pid, '지정석', 132000);
     add_grade(v_pid, '스탠딩', 110000);
-    add_proof(v_pid, '/upload/proof/seed_c6.pdf', '대관확인서_캐치위시아레나_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_c6.pdf', '대관확인서_위시스타디움.pdf',
               d + 60 + 5/24, d + 60 + 23/24, d - 20);
 
     v_pid := add_perf(v_host3, '클래식 갈라 콘서트', 'CONCERT', '캐치위시 필하모닉',
@@ -359,11 +360,11 @@ BEGIN
     v_pid := add_perf(v_host3, '새해 카운트다운 콘서트', 'CONCERT', '밴드 루멘, 윤슬',
                       '자정을 함께 맞는 카운트다운 공연.', 150,
                       d + 44 + 22/24, d + 7 + 20/24, d + 43 + 22/24, 4,
-                      '한강 라이브센터', '서울특별시 가상구 강변로 5',
+                      '위시 돔 아레나', '서울특별시 가상구 돔로 1',
                       'A', v_admin, NULL, d - 3, d - 5);
     add_grade(v_pid, 'VIP', 154000);
     add_grade(v_pid, 'R',   132000);
-    add_proof(v_pid, '/upload/proof/seed_c8.pdf', '대관확인서_한강라이브센터_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_c8.pdf', '대관확인서_위시돔아레나.pdf',
               d + 44 + 12/24, d + 45 + 6/24, d - 5);
 
     v_pid := add_perf(v_host3, '가을 소풍 콘서트', 'CONCERT', '피크닉 밴드',
@@ -390,11 +391,11 @@ BEGIN
     v_pid := add_perf(v_host3, '뮤지컬 시간의 정거장', 'MUSICAL', '서지안, 문태경',
                       '시간이 멈춘 기차역을 배경으로 한 창작 뮤지컬.', 150,
                       d + 35 + 19.5/24, d - 2 + 14/24, d + 34 + 19/24, 4,
-                      '캐치위시 아트센터', '서울특별시 가상구 무대로 3',
+                      '위시 대극장', '서울특별시 가상구 무대로 50',
                       'A', v_admin, NULL, d - 9, d - 11);
     add_grade(v_pid, 'R', 120000);
     add_grade(v_pid, 'S',  90000);
-    add_proof(v_pid, '/upload/proof/seed_m2.pdf', '대관확인서_아트센터_2.pdf',
+    add_proof(v_pid, '/upload/proof/seed_m2.pdf', '대관확인서_위시대극장.pdf',
               d + 35 + 9/24, d + 36 + 3/24, d - 11);
 
     v_pid := add_perf(v_host3, '뮤지컬 고양이 탐정', 'MUSICAL', '노은채, 백시우',
@@ -619,28 +620,149 @@ FROM (
       )
 ) T;
 
--- 좌석 등록: 구역당 2행 x 5열 = 10석, 1행 1~2열은 'B'(잔여석 시연용), 나머지는 'A'
--- ROW_NUM은 DDL 기준 VARCHAR2(10)이라 TO_CHAR 사용 (실제 컬럼이 NUMBER면 T.R로 변경)
+-- 좌석 등록: 구역당 2행 x 5열 = 10석, 구역 첫 행 1~2열은 'B'(잔여석 시연용), 나머지는 'A'
+-- 배치도 전체를 하나의 격자로 보고 (행, 열)이 겹치지 않게 행 번호를 이어서 부여
+--   구역 문자 순서: A = 1~2행, B = 3~4행, C = 5~6행 ...  (구역명 첫 글자 기준)
+--   좌석번호도 전체 행 기준 (A구역: A-1-1 ~ A-2-5, B구역: B-3-1 ~ B-4-5)
+--   'A구역(...)' 형식의 구역만 대상 (대형 공연장 구역은 아래 1-2에서 따로 생성)
+-- ROW_NUM은 DDL 기준 VARCHAR2(10)이라 TO_CHAR 사용 (실제 컬럼이 NUMBER면 T.GROW로 변경)
 INSERT INTO SEAT (
     SEAT_ID, SEAT_LAYOUT_ID, ROW_NUM, COLUMN_NUM, SEAT_NUMBER, SEAT_STATUS, SECTOR_ID
 )
 SELECT SEQ_SEAT.NEXTVAL,
        T.SEAT_LAYOUT_ID,
-       TO_CHAR(T.R),
-       T.C,
-       T.LETTER || '-' || T.R || '-' || T.C,
-       CASE WHEN T.R = 1 AND T.C <= 2 THEN 'B' ELSE 'A' END,
+       TO_CHAR(T.GROW),
+       T.CL,
+       T.LETTER || '-' || T.GROW || '-' || T.CL,
+       CASE WHEN T.RW = 1 AND T.CL <= 2 THEN 'B' ELSE 'A' END,
        T.SECTOR_ID
 FROM (
-    SELECT SC.SECTOR_ID, SC.SEAT_LAYOUT_ID, SUBSTR(SC.SECTOR_NAME, 1, 1) AS LETTER,
-           R.LVL AS R, C.LVL AS C
+    SELECT SC.SECTOR_ID, SC.SEAT_LAYOUT_ID,
+           SUBSTR(SC.SECTOR_NAME, 1, 1) AS LETTER,
+           (ASCII(SUBSTR(SC.SECTOR_NAME, 1, 1)) - 65) * 2 + RW.LVL AS GROW,
+           RW.LVL AS RW,
+           CL.LVL AS CL
     FROM SECTOR SC
-    CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 2) R
-    CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 5) C
-    WHERE SC.SEAT_LAYOUT_ID IN (SELECT SEAT_LAYOUT_ID FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME LIKE 'DAO - %')
+    CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 2) RW
+    CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= 5) CL
+    WHERE REGEXP_LIKE(SC.SECTOR_NAME, '^[A-Z]구역')
+      AND SC.SEAT_LAYOUT_ID IN (SELECT SEAT_LAYOUT_ID FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME LIKE 'DAO - %')
       AND NOT EXISTS (SELECT 1 FROM SEAT X WHERE X.SECTOR_ID = SC.SECTOR_ID)
-    ORDER BY SC.SECTOR_ID, R.LVL, C.LVL
+    ORDER BY SC.SEAT_LAYOUT_ID, SC.SECTOR_ID, RW.LVL, CL.LVL
 ) T;
+
+-- 1-2. 대형 공연장 3개 (공연장 + 템플릿 배치 + 공연 배치 + 구역 + 좌석)
+--   * SECTOR.GRADE_ID, PERFORMANCE_ID가 NOT NULL이므로 템플릿('Y') 배치에는 구역을 만들지 않음
+--     (위 4개 공연장 템플릿과 동일). 구역/좌석은 현지 seed 공연의 공연 배치('N')에 만들고,
+--     구역마다 그 공연의 등급을 지정 (한 등급에 여러 구역 연결 가능)
+--   * 구역 순서대로 행 번호를 배치도 전체에서 이어서 부여 -> (행, 열) 겹침 없음
+--   * 공연장 이름은 배치 이름이 50 BYTE를 넘지 않도록 '위시 ...' 로 짧게 사용
+--   * 공연장/배치/구역이 이미 있으면 건너뜀
+--   1) 위시 스타디움  <- 락 페스티벌 리턴즈       : 8구역 / 4,800석 (스탠딩·지정석)
+--   2) 위시 대극장    <- 뮤지컬 시간의 정거장      : 7구역 / 1,432석 (R·S)
+--   3) 위시 돔 아레나 <- 새해 카운트다운 콘서트    : 11구역 / 3,160석 (VIP·R)
+DECLARE
+    -- 공연장 + 템플릿 배치('Y') + 공연 배치('N', 템플릿에서 복사)
+    PROCEDURE add_layout(p_venue VARCHAR2, p_addr VARCHAR2, p_cap NUMBER, p_perf VARCHAR2) IS
+    BEGIN
+        INSERT INTO VENUE (VENUE_ID, VENUE_NAME, VENUE_ADDRESS, VENUE_CAPACITY)
+        SELECT SEQ_VENUE.NEXTVAL, p_venue, p_addr, p_cap
+        FROM DUAL
+        WHERE NOT EXISTS (SELECT 1 FROM VENUE V WHERE V.VENUE_NAME = p_venue);
+
+        INSERT INTO SEAT_LAYOUT (SEAT_LAYOUT_ID, SEAT_LAYOUT_NAME, IS_TEMPLATE, VENUE_ID, SOURCE_LAYOUT_ID)
+        SELECT SEQ_SEAT_LAYOUT.NEXTVAL, 'DAO TPL - ' || p_venue, 'Y', V.VENUE_ID, NULL
+        FROM VENUE V
+        WHERE V.VENUE_NAME = p_venue
+          AND NOT EXISTS (SELECT 1 FROM SEAT_LAYOUT X
+                          WHERE X.SEAT_LAYOUT_NAME = 'DAO TPL - ' || p_venue);
+
+        INSERT INTO SEAT_LAYOUT (SEAT_LAYOUT_ID, SEAT_LAYOUT_NAME, IS_TEMPLATE, VENUE_ID, SOURCE_LAYOUT_ID)
+        SELECT SEQ_SEAT_LAYOUT.NEXTVAL, 'DAO - ' || p_perf, 'N', V.VENUE_ID, TPL.SEAT_LAYOUT_ID
+        FROM VENUE V
+        JOIN SEAT_LAYOUT TPL ON TPL.VENUE_ID = V.VENUE_ID AND TPL.IS_TEMPLATE = 'Y'
+                            AND TPL.SEAT_LAYOUT_NAME = 'DAO TPL - ' || p_venue
+        WHERE V.VENUE_NAME = p_venue
+          AND NOT EXISTS (SELECT 1 FROM SEAT_LAYOUT X
+                          WHERE X.SEAT_LAYOUT_NAME = 'DAO - ' || p_perf);
+    END;
+
+    -- 구역 1개 + 좌석(p_rows x p_cols). 행 번호는 이 배치도의 마지막 행 다음부터 이어 붙임
+    PROCEDURE add_sector(p_perf VARCHAR2, p_grade VARCHAR2, p_sector VARCHAR2, p_code VARCHAR2,
+                         p_rows NUMBER, p_cols NUMBER) IS
+        v_layout NUMBER;
+        v_perf   NUMBER;
+        v_grade  NUMBER;
+        v_sector NUMBER;
+        v_off    NUMBER;
+        v_cnt    NUMBER;
+    BEGIN
+        SELECT SEAT_LAYOUT_ID INTO v_layout
+        FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME = 'DAO - ' || p_perf;
+        SELECT PERFORMANCE_ID INTO v_perf FROM PERFORMANCE WHERE PERFORMANCE_NAME = p_perf;
+        SELECT GRADE_ID INTO v_grade FROM SEAT_GRADE
+        WHERE PERFORMANCE_ID = v_perf AND GRADE_NAME = p_grade;
+
+        SELECT COUNT(*) INTO v_cnt
+        FROM SECTOR WHERE SEAT_LAYOUT_ID = v_layout AND SECTOR_NAME = p_sector;
+        IF v_cnt > 0 THEN
+            RETURN;
+        END IF;
+
+        SELECT NVL(MAX(TO_NUMBER(ROW_NUM)), 0) INTO v_off
+        FROM SEAT WHERE SEAT_LAYOUT_ID = v_layout;
+
+        SELECT SEQ_SECTOR.NEXTVAL INTO v_sector FROM DUAL;
+        INSERT INTO SECTOR (SECTOR_ID, SECTOR_NAME, GRADE_ID, PERFORMANCE_ID, SEAT_LAYOUT_ID)
+        VALUES (v_sector, p_sector, v_grade, v_perf, v_layout);
+
+        INSERT INTO SEAT (SEAT_ID, SEAT_LAYOUT_ID, ROW_NUM, COLUMN_NUM, SEAT_NUMBER, SEAT_STATUS, SECTOR_ID)
+        SELECT SEQ_SEAT.NEXTVAL, v_layout,
+               TO_CHAR(v_off + RW.LVL), CL.LVL,
+               p_code || '-' || (v_off + RW.LVL) || '-' || CL.LVL,
+               'A', v_sector
+        FROM (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= p_rows) RW
+        CROSS JOIN (SELECT LEVEL AS LVL FROM DUAL CONNECT BY LEVEL <= p_cols) CL;
+    END;
+BEGIN
+    -- 1) 위시 스타디움 (4,800석) <- 락 페스티벌 리턴즈 (스탠딩 / 지정석)
+    add_layout('위시 스타디움', '서울특별시 가상구 스타디움로 100', 4800, '락 페스티벌 리턴즈');
+    add_sector('락 페스티벌 리턴즈', '스탠딩', '플로어 A', 'FA', 10, 30);
+    add_sector('락 페스티벌 리턴즈', '스탠딩', '플로어 B', 'FB', 10, 30);
+    add_sector('락 페스티벌 리턴즈', '지정석', '1층 동',   'E1', 15, 40);
+    add_sector('락 페스티벌 리턴즈', '지정석', '1층 서',   'W1', 15, 40);
+    add_sector('락 페스티벌 리턴즈', '지정석', '1층 남',   'S1', 10, 50);
+    add_sector('락 페스티벌 리턴즈', '지정석', '1층 북',   'N1', 10, 50);
+    add_sector('락 페스티벌 리턴즈', '지정석', '2층 동',   'E2', 20, 50);
+    add_sector('락 페스티벌 리턴즈', '지정석', '2층 서',   'W2', 20, 50);
+
+    -- 2) 위시 대극장 (1,432석) <- 뮤지컬 시간의 정거장 (R / S)
+    add_layout('위시 대극장', '서울특별시 가상구 무대로 50', 1432, '뮤지컬 시간의 정거장');
+    add_sector('뮤지컬 시간의 정거장', 'R', '1층 앞',   'F1', 15, 20);
+    add_sector('뮤지컬 시간의 정거장', 'R', '1층 중앙', 'M1', 15, 24);
+    add_sector('뮤지컬 시간의 정거장', 'S', '1층 뒤',   'B1', 10, 24);
+    add_sector('뮤지컬 시간의 정거장', 'S', '2층 좌',   'L2',  8, 12);
+    add_sector('뮤지컬 시간의 정거장', 'S', '2층 중앙', 'C2',  8, 20);
+    add_sector('뮤지컬 시간의 정거장', 'S', '2층 우',   'R2',  8, 12);
+    add_sector('뮤지컬 시간의 정거장', 'S', '3층',      'T3',  6, 30);
+
+    -- 3) 위시 돔 아레나 (3,160석) <- 새해 카운트다운 콘서트 (VIP / R)
+    add_layout('위시 돔 아레나', '서울특별시 가상구 돔로 1', 3160, '새해 카운트다운 콘서트');
+    add_sector('새해 카운트다운 콘서트', 'VIP', '플로어 A',   'FA', 12, 20);
+    add_sector('새해 카운트다운 콘서트', 'VIP', '플로어 B',   'FB', 12, 20);
+    add_sector('새해 카운트다운 콘서트', 'VIP', '플로어 C',   'FC', 12, 20);
+    add_sector('새해 카운트다운 콘서트', 'R',   '100번대 동', 'E1', 10, 25);
+    add_sector('새해 카운트다운 콘서트', 'R',   '100번대 서', 'W1', 10, 25);
+    add_sector('새해 카운트다운 콘서트', 'R',   '100번대 남', 'S1', 10, 25);
+    add_sector('새해 카운트다운 콘서트', 'R',   '100번대 북', 'N1', 10, 25);
+    add_sector('새해 카운트다운 콘서트', 'R',   '200번대 동', 'E2', 12, 30);
+    add_sector('새해 카운트다운 콘서트', 'R',   '200번대 서', 'W2', 12, 30);
+    add_sector('새해 카운트다운 콘서트', 'R',   '200번대 남', 'S2', 12, 30);
+    add_sector('새해 카운트다운 콘서트', 'R',   '200번대 북', 'N2', 12, 30);
+
+    COMMIT;
+END;
+/
 
 -- 2. 공연 좌석 구조 수정 (M21)
 UPDATE SEAT
@@ -1066,7 +1188,7 @@ SELECT VENUE_ID, VENUE_NAME, VENUE_ADDRESS, VENUE_CAPACITY
 FROM VENUE
 ORDER BY VENUE_NAME;
 
--- 공연장 상세 조회 (테스트 템플릿 배치와 연결된 공연장)
+-- 공연장 상세 조회 (테스트 템플릿 배치와 연결된 공연장, 대형 공연장 3곳 포함)
 SELECT DISTINCT
        V.VENUE_ID, V.VENUE_NAME, V.VENUE_ADDRESS, V.VENUE_CAPACITY
 FROM VENUE V
@@ -1082,7 +1204,7 @@ JOIN VENUE V ON V.VENUE_ID = SL.VENUE_ID
 WHERE SL.SEAT_LAYOUT_NAME LIKE 'DAO%'
 ORDER BY V.VENUE_NAME, SL.IS_TEMPLATE DESC, SL.SEAT_LAYOUT_ID;
 
--- 공연별 구역 / 등급 / 좌석 수 (예상: 구역당 10석, 'B' 2석)
+-- 공연별 구역 / 등급 / 좌석 수 (예상: 기존 4개 공연은 구역당 10석·'B' 2석, 대형 공연장 3개는 구역 26개 추가)
 SELECT P.PERFORMANCE_NAME, SC.SECTOR_NAME, G.GRADE_NAME, G.PRICE,
        COUNT(ST.SEAT_ID) AS TOTAL_SEATS,
        SUM(CASE WHEN ST.SEAT_STATUS = 'A' THEN 1 ELSE 0 END) AS AVAILABLE,
@@ -1096,6 +1218,39 @@ WHERE SL.SEAT_LAYOUT_NAME LIKE 'DAO - %'
 GROUP BY P.PERFORMANCE_ID, P.PERFORMANCE_NAME, SC.SECTOR_ID, SC.SECTOR_NAME, G.GRADE_NAME, G.PRICE
 ORDER BY P.PERFORMANCE_ID, SC.SECTOR_ID;
 
+-- 구역별 행 범위 (예상: 구역 순서대로 1~2행, 3~4행, 5~6행 ... 겹치지 않음)
+SELECT SL.SEAT_LAYOUT_NAME, SC.SECTOR_NAME,
+       MIN(TO_NUMBER(ST.ROW_NUM)) AS MIN_ROW, MAX(TO_NUMBER(ST.ROW_NUM)) AS MAX_ROW,
+       MIN(ST.COLUMN_NUM) AS MIN_COL, MAX(ST.COLUMN_NUM) AS MAX_COL,
+       COUNT(*) AS SEATS
+FROM SEAT_LAYOUT SL
+JOIN SECTOR SC ON SC.SEAT_LAYOUT_ID = SL.SEAT_LAYOUT_ID
+JOIN SEAT ST   ON ST.SECTOR_ID = SC.SECTOR_ID
+WHERE SL.SEAT_LAYOUT_NAME LIKE 'DAO - %'
+GROUP BY SL.SEAT_LAYOUT_ID, SL.SEAT_LAYOUT_NAME, SC.SECTOR_ID, SC.SECTOR_NAME
+ORDER BY SL.SEAT_LAYOUT_ID, SC.SECTOR_ID;
+
+-- 배치도 전체 (행, 열) 중복 점검 (결과 0건이 정상: 편집기 / validateLayout 규칙과 동일)
+SELECT SEAT_LAYOUT_ID, ROW_NUM, COLUMN_NUM, COUNT(*) AS DUP_COUNT
+FROM SEAT
+WHERE SEAT_LAYOUT_ID IN (SELECT SEAT_LAYOUT_ID FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME LIKE 'DAO%')
+GROUP BY SEAT_LAYOUT_ID, ROW_NUM, COLUMN_NUM
+HAVING COUNT(*) > 1;
+
+-- 대형 공연장 구역 / 좌석 수 (예상: 스타디움 8구역 4800석, 대극장 7구역 1432석, 돔 아레나 11구역 3160석)
+SELECT V.VENUE_NAME, V.VENUE_CAPACITY, SL.SEAT_LAYOUT_NAME,
+       COUNT(DISTINCT SC.SECTOR_ID) AS SECTOR_COUNT,
+       COUNT(ST.SEAT_ID) AS SEAT_COUNT,
+       MAX(TO_NUMBER(ST.ROW_NUM)) AS TOTAL_ROWS
+FROM SEAT_LAYOUT SL
+JOIN VENUE V   ON V.VENUE_ID = SL.VENUE_ID
+JOIN SECTOR SC ON SC.SEAT_LAYOUT_ID = SL.SEAT_LAYOUT_ID
+LEFT JOIN SEAT ST ON ST.SECTOR_ID = SC.SECTOR_ID
+WHERE SL.IS_TEMPLATE = 'N'
+  AND V.VENUE_NAME IN ('위시 스타디움', '위시 대극장', '위시 돔 아레나')
+GROUP BY V.VENUE_NAME, V.VENUE_CAPACITY, SL.SEAT_LAYOUT_NAME
+ORDER BY V.VENUE_NAME;
+
 -- 템플릿 구조 + 좌석 조회 ('2026 캐치위시 페스티벌')
 SELECT SL.SEAT_LAYOUT_ID, SL.VENUE_ID, SL.SEAT_LAYOUT_NAME, SL.IS_TEMPLATE,
        SC.SECTOR_ID, SC.SECTOR_NAME,
@@ -1104,7 +1259,7 @@ FROM SEAT_LAYOUT SL
 JOIN SECTOR SC ON SL.SEAT_LAYOUT_ID = SC.SEAT_LAYOUT_ID
 LEFT JOIN SEAT ST ON SC.SECTOR_ID = ST.SECTOR_ID
 WHERE SL.SEAT_LAYOUT_ID = (SELECT MAX(SEAT_LAYOUT_ID) FROM SEAT_LAYOUT WHERE SEAT_LAYOUT_NAME = 'DAO - 2026 캐치위시 페스티벌')
-ORDER BY SC.SECTOR_ID, ST.ROW_NUM, ST.COLUMN_NUM;
+ORDER BY SC.SECTOR_ID, TO_NUMBER(ST.ROW_NUM), ST.COLUMN_NUM;
 
 -- 예매 / 결제 / 좌석 상태 연동 결과
 -- 예상: A-1-3 좌석 A / 예매 X / 결제 C / DAOTEST-001-OK

@@ -2,26 +2,46 @@
 package model.dao;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 import java.sql.SQLException;
 import java.util.List;
 
+import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
+import controller.config.MyBatisConfig;
 import model.domain.Seat;
 import model.dto.SectorAvailabilityDTO;
 
 public class SeatDAOTest {
-
+    private static AnnotationConfigApplicationContext ctx;
     private SeatDAO seatDAO;
+
+    @BeforeClass
+    public static void initContext() {
+        Assume.assumeTrue("db.properties가 없어 건너뜀",
+            SeatDAOTest.class.getClassLoader().getResource("db.properties") != null);
+        ctx = new AnnotationConfigApplicationContext(MyBatisConfig.class, SeatDAO.class);
+    }
+
+    @AfterClass
+    public static void closeContext() {
+        if (ctx != null) {
+            ctx.close();
+        }
+    }
 
     @Before
     public void setUp() {
-        seatDAO = new SeatDAO();
+        seatDAO = ctx.getBean(SeatDAO.class);
     }
 
-    // M24: 좌석 배치도 조회 테스트
+    // M24: 좌석 배치도 조회 테스트 (MyBatis)
     @Test
     public void testSelectSeatsByLayoutId() {
 
@@ -41,10 +61,33 @@ public class SeatDAOTest {
 
                 assertEquals(testSeatLayoutId,
                              seat.getSeatLayoutId());
+                // enum TypeHandler(1글자 코드 → SeatStatus) 동작 확인
+                assertNotNull("좌석 상태(enum)가 매핑되어야 합니다.", seat.getSeatStatus());
             }
 
         } catch (SQLException e) {
             fail("M24 조회 실패: " + e.getMessage());
+        }
+    }
+    
+    // M24: 정렬 순서 확인 (sector_id, row_num, column_num)
+    @Test
+    public void testSelectSeatsByLayoutIdOrder() {
+
+        long testSeatLayoutId = 1L;
+
+        try {
+            List<Seat> seats = seatDAO.selectSeatsByLayoutId(testSeatLayoutId);
+            assumeTrue("layoutId=1 좌석 데이터가 필요합니다.", seats != null && seats.size() > 1);
+
+            for (int i = 1; i < seats.size(); i++) {
+                Seat prev = seats.get(i - 1);
+                Seat cur = seats.get(i);
+                assertTrue("sector_id 기준 오름차순이어야 합니다.",
+                        prev.getSectorId() <= cur.getSectorId());
+            }
+        } catch (SQLException e) {
+            fail("M24 정렬 확인 실패: " + e.getMessage());
         }
     }
 

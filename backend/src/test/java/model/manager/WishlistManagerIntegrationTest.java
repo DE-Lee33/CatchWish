@@ -89,6 +89,24 @@ public class WishlistManagerIntegrationTest {
     }
 
     @Test
+    public void 구역_선택지는_해당_공연의_구역만_돌려준다() throws Exception {
+        assumeTrue("공연에 구역이 필요", !sectorIds.isEmpty());
+        List<Long> optionIds = new ArrayList<>();
+        manager.findSectorOptions(performanceId).forEach(option -> optionIds.add(option.sectorId()));
+        assertEquals(sectorIds, optionIds);
+    }
+
+    @Test
+    public void 구역_선택지에_공연이_없으면_BAD_REQUEST() {
+        assertErrorCode(ErrorCode.BAD_REQUEST, () -> manager.findSectorOptions(null));
+    }
+
+    @Test
+    public void 없는_공연의_구역_선택지는_빈_목록이다() throws Exception {
+        assertEquals(0, manager.findSectorOptions(-1L).size());
+    }
+    
+    @Test
     public void 같은_공연_구역을_다시_등록하면_CONFLICT() throws Exception {
         manager.create(memberId, performanceId, null, null);
         assertErrorCode(ErrorCode.CONFLICT, () -> manager.create(memberId, performanceId, null, null));

@@ -33,6 +33,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
 import model.domain.Performance;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.manager.PerformanceManager;
@@ -48,9 +49,11 @@ public class PerformanceControllerTest {
         long lastMemberId;
         boolean receivedPoster;
         RuntimeException toThrow;
+        String keyword;
         String genre;
         int page;
         Long viewerId;
+        Long myListMemberId;
 
         StubManager() { super(null, null, null); }
 
@@ -78,6 +81,31 @@ public class PerformanceControllerTest {
         @Override
         public int countPerformances(String genre) {
             return 23;
+        }
+
+        // 검색 HTTP 처리만 확인 (페이지 규칙은 PerformanceManagerTest, SQL은 PerformanceDAOTest에서 확인)
+        @Override
+        public List<Performance> searchPerformances(String keyword, String genre, int page) {
+            this.keyword = keyword;
+            this.genre = genre;
+            this.page = page;
+            Performance performance = new Performance();
+            performance.setPerformanceId(9L);
+            return List.of(performance);
+        }
+
+        @Override
+        public int countSearchResults(String keyword, String genre) {
+            return 4;
+        }
+
+        // 내 공연 HTTP 처리만 확인하려고 세션에서 꺼낸 회원 번호를 기억한다 (SQL은 PerformanceDAOTest 범위)
+        @Override
+        public List<MyPerformanceSummary> findMyPerformances(long registrantId) {
+            myListMemberId = registrantId;
+            Performance performance = new Performance();
+            performance.setPerformanceId(5L);
+            return List.of(new MyPerformanceSummary(performance, 100, 37));
         }
 
         // 상세 HTTP 처리만 확인하려고 세션에서 꺼낸 viewerId를 기억한다 (공개 규칙은 PerformanceManagerTest에서 확인)
@@ -222,6 +250,28 @@ public class PerformanceControllerTest {
     }
 
     @Test
+    public void 검색은_검색어_장르_페이지를_넘기고_결과와_개수를_응답한다() throws Exception {
+        String json = mockMvc.perform(get("/api/performances/search")
+                        .param("keyword", "별빛").param("genre", "MUSICAL").param("page", "2"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        JsonNode body = objectMapper.readTree(json);
+        assertEquals(4, body.get("totalCount").asInt());
+        assertEquals(9L, body.get("performanceList").get(0).get("performanceId").asLong());
+        assertEquals("별빛", manager.keyword);
+        assertEquals("MUSICAL", manager.genre);
+        assertEquals(2, manager.page);
+    }
+
+    @Test
+    public void 검색어가_없어도_상세가_아닌_검색으로_200() throws Exception {
+        mockMvc.perform(get("/api/performances/search")).andExpect(status().isOk());
+
+        assertNull(manager.keyword);
+        assertEquals(1, manager.page);
+    }
+
+    @Test
     public void 상세는_비로그인이면_viewerId_null로_부른다() throws Exception {
         String json = mockMvc.perform(get("/api/performances/3"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -251,5 +301,25 @@ public class PerformanceControllerTest {
     @Test
     public void 상세_id가_숫자가_아니면_400() throws Exception {
         mockMvc.perform(get("/api/performances/abc")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    public void 내_공연은_비로그인이면_401() throws Exception {
+        mockMvc.perform(get("/api/performances/mine"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().string(containsString("\"AUTH_REQUIRED\"")));
+
+        assertNull(manager.myListMemberId);
+    }
+
+    @Test
+    public void 내_공연은_세션의_회원_번호로_조회하고_좌석_수를_같이_준다() throws Exception {
+        mockMvc.perform(get("/api/performances/mine").session(login()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"performanceId\":5")))
+                .andExpect(content().string(containsString("\"totalSeats\":100")))
+                .andExpect(content().string(containsString("\"availableSeats\":37")));
+
+        assertEquals(Long.valueOf(42L), manager.myListMemberId);
     }
 }

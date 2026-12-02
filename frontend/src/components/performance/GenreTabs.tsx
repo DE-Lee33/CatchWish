@@ -7,10 +7,10 @@ type GenreTabsProps = {
 
 function GenreTabs({ genre, onChange }: GenreTabsProps) {
   return (
-    <div>
+    <div className="tab-track">
       {GENRES.map(({ code, label }) => (
-        // 고른 탭은 다시 눌러도 바뀔 게 없어서 비활성화한다. 스타일이 없는 지금은 이게 선택 표시도 된다
-        <button key={code} type="button" disabled={code === genre} onClick={() => onChange(code)}>
+        // 고른 탭은 다시 눌러도 바뀔 게 없어서 비활성화한다. 선택 표시는 aria-pressed로 CSS가 그린다
+        <button key={code} type="button" aria-pressed={code === genre} disabled={code === genre} onClick={() => onChange(code)}>
           {label}
         </button>
       ))}

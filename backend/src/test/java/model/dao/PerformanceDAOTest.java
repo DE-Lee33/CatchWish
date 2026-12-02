@@ -12,8 +12,13 @@ import java.util.Date;
 import java.util.List;
 
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+
+import controller.config.MyBatisConfig;
 
 import model.domain.Performance;
 import model.domain.SeatGrade;
@@ -30,17 +35,32 @@ public class PerformanceDAOTest {
 	private static final long DAY = 24L * 60 * 60 * 1000;
 	private static final long HOUR = 60L * 60 * 1000;
 
+	private static AnnotationConfigApplicationContext ctx;
+
 	private PerformanceDAO performanceDAO;
 	private long registrantId = 0;
 	private long adminId = 0;
 	private long performanceId = 0;
 	private String uniqueName;
 
+	@BeforeClass
+	public static void initContext() {
+		assumeTrue("db.properties를 만들어주세요 (src/main/resources/db.properties.example 참고)",
+				PerformanceDAOTest.class.getClassLoader().getResource("db.properties") != null);
+		// 검색이 MyBatis라 PerformanceMapper를 주입받은 빈을 써야 실제 매퍼 XML까지 검사된다
+		ctx = new AnnotationConfigApplicationContext(MyBatisConfig.class, PerformanceDAO.class);
+	}
+
+	@AfterClass
+	public static void closeContext() {
+		if (ctx != null) {
+			ctx.close();
+		}
+	}
+
 	@Before
 	public void setUp() throws Exception {
-		assumeTrue("db.properties를 만들어주세요 (src/main/resources/db.properties.example 참고)",
-				getClass().getClassLoader().getResource("db.properties") != null);
-		performanceDAO = new PerformanceDAO();
+		performanceDAO = ctx.getBean(PerformanceDAO.class);
 
 		String suffix = String.valueOf(System.currentTimeMillis() % 100000000L);
 		uniqueName = "테스트공연_" + suffix;
@@ -118,6 +138,8 @@ public class PerformanceDAOTest {
 		assertTrue(containsId(performanceDAO.search(uniqueName, "CONCERT", 1, 10), performanceId));
 		assertFalse(containsId(performanceDAO.search(uniqueName, "MUSICAL", 1, 10), performanceId));
 		assertEquals(1, performanceDAO.countSearch(uniqueName, null));
+		assertTrue(containsId(performanceDAO.search(uniqueName + "_밴드", null, 1, 10), performanceId));
+		assertTrue(performanceDAO.search(uniqueName, null, 2, 10).isEmpty());
 		assertTrue(performanceDAO.countApproved("CONCERT") >= 1);
 		assertTrue(performanceDAO.countApproved(null) >= 1);
 	}
@@ -184,7 +206,7 @@ public class PerformanceDAOTest {
 		p.setRegistrantId(registrantId);
 		p.setPerformanceName(uniqueName);
 		p.setGenre("CONCERT");
-		p.setCastInfo("테스트밴드");
+		p.setCastInfo(uniqueName + "_밴드"); // 공연명에는 없는 글자라 출연진 검색만 걸리는지 확인용
 		p.setDescription("DAO 테스트용 공연");
 		p.setRunningTime(120);
 		p.setShowAt(new Date(now + 30 * DAY));

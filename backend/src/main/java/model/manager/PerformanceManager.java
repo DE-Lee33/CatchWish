@@ -17,6 +17,7 @@ import model.dao.PerformanceDAO;
 import model.domain.Performance;
 import model.domain.SeatGrade;
 import model.domain.VenueRentalProof;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.dto.PerformanceRegisterRequest.GradeInput;
@@ -40,15 +41,34 @@ public class PerformanceManager {
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
-        // DAO는 page가 1보다 작으면 IllegalArgumentException(500)을 던지므로 그 전에 400으로 막는다
-        if (page < 1) {
-            throw new ApiException(ErrorCode.BAD_REQUEST);
-        }
+        checkPage(page);
         return performanceDAO.findApprovedList(genre, page, PAGE_SIZE);
     }
 
     public int countPerformances(String genre) throws Exception {
         return performanceDAO.countApproved(genre);
+    }
+
+    // keyword가 없거나 비면 DAO가 전체로 검색한다 (DECISIONS "빈 검색어")
+    public List<Performance> searchPerformances(String keyword, String genre, int page) throws Exception {
+        checkPage(page);
+        return performanceDAO.search(keyword, genre, page, PAGE_SIZE);
+    }
+
+    public int countSearchResults(String keyword, String genre) throws Exception {
+        return performanceDAO.countSearch(keyword, genre);
+    }
+
+    // DAO는 page가 1보다 작으면 IllegalArgumentException(500)을 던지므로 그 전에 400으로 막는다
+    private void checkPage(int page) {
+        if (page < 1) {
+            throw new ApiException(ErrorCode.BAD_REQUEST);
+        }
+    }
+
+    // M8 내가 등록한 공연. 심사 상태와 상관없이 전부, 최근 등록 순 + 공연별 전체 좌석 수·잔여석 수
+    public List<MyPerformanceSummary> findMyPerformances(long registrantId) throws Exception {
+        return performanceDAO.findMyList(registrantId);
     }
 
     // viewerId는 로그인 안 했으면 null
@@ -81,7 +101,7 @@ public class PerformanceManager {
                 p.setPosterUrl(posterFile.getWebPath());
             }
 
-            // 2. 공연 (심사중 P)
+            // 2. 공연 (심사중 P) -> TEMP: 즉시 승인(A)
             p.setRegistrantId(registrantId);
             p.setVenueTemplateId(req.getVenueTemplateId());
             p.setPerformanceName(req.getPerformanceName());
