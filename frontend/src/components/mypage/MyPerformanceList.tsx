@@ -33,6 +33,7 @@ type LoadState =
       | { status: 'error' }
       | { status: 'loaded'; schedules: CanceledTicketScheduleSummary[] }
     >({ status: 'loading' })
+	const [checkedAt, setCheckedAt] = useState(0)
 
     // 폼을 열거나 새 일정을 등록하면 서버에서 목록을 다시 가져온다.
     useEffect(() => {
@@ -41,12 +42,13 @@ type LoadState =
       const controller = new AbortController()
 
       getCanceledTicketSchedules(performanceId, controller.signal)
-        .then((schedules) => {
-          if (!controller.signal.aborted) {
-            setScheduleList({ status: 'loaded', schedules })
-          }
-        })
-        .catch(() => {
+	  .then((schedules) => {
+	    if (!controller.signal.aborted) {
+	      setCheckedAt(Date.now())
+	      setScheduleList({ status: 'loaded', schedules })
+	    }
+	  })
+      .catch(() => {
           if (!controller.signal.aborted) {
             setScheduleList({ status: 'error' })
           }
@@ -130,8 +132,8 @@ type LoadState =
                     timeZone: 'Asia/Seoul',
                   })}
                   {' · '}
-                  {scheduledOpenAt <= Date.now() ? '지난 일정' : '재오픈 예정'}
-                </li>
+					{scheduledOpenAt <= checkedAt ? '지난 일정' : '재오픈 예정'}
+					</li>
               ))}
             </ul>
           ))}

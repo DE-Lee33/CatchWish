@@ -51,6 +51,7 @@
 | M14 | GET | `/api/performances/{performanceId}/queue/status` | 대기 순번 확인 | 로그인 | 다은 |
 | M15 | GET | `/api/performances/{performanceId}/queue/auth-code` | 인증번호 발급 | 로그인 | 다은 |
 | M15 | POST | `/api/performances/{performanceId}/queue/verify` | 인증번호 확인 | 로그인 | 다은 |
+| M27 | GET | `/api/performances/{performanceId}/canceled-ticket-schedules` | 내 공연 취소표 일정 조회 | 로그인 | 지우 |
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
@@ -238,6 +239,23 @@
 - 성공: `200` `{ "verified": boolean }` (불일치는 오류가 아니라 false)
 - 오류: `400 BAD_REQUEST` 빈 값 · `409 CONFLICT` 입장 차례 아님 · `403 ENTRY_REQUIRED` 입장 시간 만료
 
+## CanceledTicketScheduleController
+
+### `GET /api/performances/{performanceId}/canceled-ticket-schedules` 취소표 일정 조회
+
+- 인증: 로그인 필요
+- 경로 변수: `performanceId` (공연 ID)
+- 조회 범위: 로그인한 회원이 등록한 공연의 일정만 반환합니다. 지난 일정도 포함하며, 조회 결과가 없으면 빈 배열을 반환합니다.
+- 응답 `200 OK`: `scheduleId`는 취소표 일정 ID, `openAt`은 재오픈 일시(유닉스 밀리초)입니다.
+
+```json
+[
+  {
+    "scheduleId": 18,
+    "openAt": 1796177760000
+  }
+]
+```
 ## NotificationController
 
 ### `GET /api/notifications` 인앱 알림 목록 조회
