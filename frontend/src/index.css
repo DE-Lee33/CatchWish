@@ -1,0 +1,304 @@
+/* 화면에 보이는 값(색·글꼴·모서리·그림자·모션)은 전부 이 파일에 둔다. 컴포넌트는 태그와 className만 쓴다 (DECISIONS "프론트 기본 디자인") */
+
+:root {
+  /* Azure Calm 팔레트 */
+  --color-background: #f7faff;
+  --color-primary: #2f4a67;
+  --color-secondary: #7a93b8;
+  --color-accent: #a9c6e3;
+  --color-text: #26384b;
+  /* 팔레트에서 파생한 값 */
+  --color-surface: #ffffff;
+  --color-border: #d3e1ef;
+  --color-selected: #dce8f5;
+  --color-accent-soft: #eef4fb;
+  --color-danger: #d64545;
+
+  --button-background: #f2f7fc;
+  --button-background-hover: #e8f0f9;
+
+  --font-family: 'SUIT', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-size: 14px;
+
+  /* 간격은 4px 배수 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius: 10px;
+  --radius-large: 14px;
+  /* 그림자에 남색을 섞어 회색 그림자보다 팔레트와 어울리게 한다 */
+  --shadow-small: 0 1px 2px rgba(38, 56, 75, 0.08), 0 2px 8px rgba(38, 56, 75, 0.08);
+  --shadow-medium: 0 2px 4px rgba(38, 56, 75, 0.06), 0 8px 20px rgba(38, 56, 75, 0.14);
+  --focus-ring: 0 0 0 4px rgba(169, 198, 227, 0.45);
+  --transition: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --content-width: 1120px;
+
+  /* OS가 다크 모드여도 브라우저가 입력창·버튼을 검게 그리지 않게 한다 */
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* 아래에서 display를 지정한 태그(fieldset 등)도 hidden 속성이 이기게 한다. 공연 등록 단계 전환이 hidden에 기대고 있다 */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 var(--space-3);
+  line-height: 1.3;
+}
+
+h1 {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* 서버 오류 문구는 전부 role="alert"로 그리고 있어 여기서 한 번에 색을 준다 */
+[role='alert'] {
+  color: var(--color-danger);
+}
+
+/* 레이아웃: RootLayout의 header와 main */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+header nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-5);
+}
+
+#root > main {
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+/* 기본 버튼. 핵심 버튼은 .button-primary */
+button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--button-background);
+  border: none;
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-4);
+  box-shadow: var(--shadow-small);
+  cursor: pointer;
+  transition:
+    transform var(--transition),
+    box-shadow var(--transition),
+    background var(--transition);
+}
+
+button:hover:not(:disabled) {
+  background: var(--button-background-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-medium);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: var(--shadow-small);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 입력창: 테두리 없이 그림자로 바탕과 구분, 포커스 때만 테두리 */
+input:not([type='radio'], [type='checkbox']),
+select,
+textarea {
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 0 var(--space-3);
+  height: 40px;
+  box-shadow: var(--shadow-small);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+textarea {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-secondary);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.6;
+}
+
+input[type='radio'],
+input[type='checkbox'] {
+  accent-color: var(--color-primary);
+}
+
+form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* 입력창을 감싼 label은 이름 아래에 칸이 오게 한다 */
+label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+label:has(> input[type='radio']),
+label:has(> input[type='checkbox']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size);
+  font-weight: 500;
+}
+
+fieldset {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+}
+
+legend {
+  padding: 0 var(--space-1);
+  font-weight: 700;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: var(--space-2);
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+dialog {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: none;
+  border-radius: var(--radius-large);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-medium);
+}
+
+dialog::backdrop {
+  background: rgba(38, 56, 75, 0.4);
+}
+
+/* 좌석 칸은 전역 버튼 모양(여백·그림자·움직임)을 받으면 작은 칸이 깨져서 되돌린다. 색은 SeatLayout이 정한다 */
+button.seat {
+  padding: 0;
+  border-radius: 2px;
+  box-shadow: none;
+  transition: none;
+  opacity: 1;
+}
+
+button.seat:hover:not(:disabled),
+button.seat:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

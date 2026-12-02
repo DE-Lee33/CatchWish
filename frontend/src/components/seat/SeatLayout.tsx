@@ -152,6 +152,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
               <button
                 key={seat.seatId}
                 type="button"
+                className="seat"
                 title={seat.seatNumber}
                 aria-label={`${seat.seatNumber} ${available ? '예매 가능' : '예매 불가'}${wished ? ' 위시 구역' : ''}`}
                 aria-pressed={selected}
