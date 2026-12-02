@@ -298,6 +298,26 @@ public class QueueDAO {
             jdbcUtil.close();
         }
     }
+    
+    // 8-1. 한 회원의 입장(A) 상태를 만료(E)로 바꿔 정원 자리를 비운다 (결제 완료 후 해제용)
+    public int expireTurnOf(Long memberId, Long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    "UPDATE QUEUE SET STATUS = ? "
+                    + "WHERE MEMBER_ID = ? AND PERFORMANCE_ID = ? AND STATUS = ?",
+                    new Object[] { QueueStatus.EXPIRED.getCode(), memberId, performanceId,
+                            QueueStatus.TURN.getCode() });
+            int result = jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+            return result;
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
 
     // 9. 현재 정원을 차지한 인원 (입장 상태 전체)
     /** 입장(A) 상태 전체. 보안문자 통과자(IS_VERIFIED='Y')도 입장 권한 시간 동안 포함한다. */
