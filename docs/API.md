@@ -36,6 +36,7 @@
 | M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
 | M13 | GET | `/api/wishlist` | 위시리스트 조회 | 로그인 | 다은 |
+| M12 | GET | `/api/wishlist/sectors` | 위시 등록용 구역 선택지 | 로그인 | 다은 |
 | M13 | DELETE | `/api/wishlist/{id}` | 위시리스트 삭제 | 로그인 | 다은 |
 | M13 | PUT | `/api/wishlist/{id}/priority` | 우선순위 변경 | 로그인 | 다은 |
 | M13 | PUT | `/api/wishlist/order` | 우선순위 일괄 변경 | 로그인 | 다은 |
@@ -134,6 +135,12 @@
 - 요청: 없음
 - 성공: `200` [WishlistItem](#wishlistitem) 배열 (0건이면 빈 배열)
 
+### `GET /api/wishlist/sectors` 위시 등록용 구역 선택지
+공연 상세의 위시 등록 폼 드롭다운용. 좌석 조회(`/api/performances/{id}/seats`)는 대기열 입장 권한이 필요해서 따로 둡니다.
+- 쿼리: `performanceId` number 필수
+- 성공: `200` `{ sectorId: number, sectorName: string, gradeName: string }` 배열. 승인된 공연의 구역만 오고, 없는 공연·미승인 공연은 빈 배열
+- 오류: `400 BAD_REQUEST` performanceId 없음·숫자 아님
+
 ### `DELETE /api/wishlist/{id}` 위시리스트 삭제
 - 경로·쿼리: `id` number 필수 (위시리스트 ID)
 - 성공: `204`
@@ -214,11 +221,11 @@
 ## QueueController
 
 ### `POST /api/performances/{performanceId}/queue` 대기열 진입
-이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다. 입장 후 보안문자 확인 전에는 2분, 확인 후에는 15분이 지나면 만료되어 다시 줄을 서야 합니다.
+이미 대기·입장 중이면 기존 상태를 그대로 돌려줍니다. 입장 후 보안문자 확인 전에는 2분, 확인 후에는 15분이 지나면 만료되어 다시 줄을 서야 합니다. 예매 오픈 전이라도 선예매 기간 중 유효한 인증(`presale/verify`)을 마친 회원은 진입할 수 있습니다.
 - 경로: `performanceId` number 필수
 - 요청: 없음
 - 성공: `200` [QueueStatus](#응답-객체)
-- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전 · `404 NOT_FOUND` 없는 공연 또는 승인되지 않은 공연
+- 오류: `400 BOOKING_NOT_OPEN` 예매 오픈 전이고 유효한 선예매 인증도 없음 · `404 NOT_FOUND` 없는 공연 또는 승인되지 않은 공연
 
 ### `GET /api/performances/{performanceId}/queue/status` 대기 순번 확인
 대기열에 없거나 시간이 지났으면 EXPIRED를 돌려줍니다.

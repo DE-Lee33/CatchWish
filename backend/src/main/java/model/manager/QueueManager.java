@@ -10,6 +10,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import common.util.AuthCodeImage;
 import model.dao.PerformanceDAO;
+import model.dao.PresaleCodeDAO;
 import model.dao.QueueDAO;
 import model.domain.Performance;
 import model.domain.Queue;
@@ -30,21 +31,24 @@ public class QueueManager {
 
     private final QueueDAO queueDAO;
     private final PerformanceDAO performanceDAO;
+    private final PresaleCodeDAO presaleCodeDAO;
     private final SecureRandom random = new SecureRandom();
     // 진입·입장 처리를 한 번에 하나씩 처리 (서버 1대 기준)
     private final Object lock = new Object();
 
-    public QueueManager(QueueDAO queueDAO, PerformanceDAO performanceDAO) {
+    public QueueManager(QueueDAO queueDAO, PerformanceDAO performanceDAO, PresaleCodeDAO presaleCodeDAO) {
         this.queueDAO = queueDAO;
         this.performanceDAO = performanceDAO;
+        this.presaleCodeDAO = presaleCodeDAO;
     }
 
     /**
      * 대기열 진입. 이미 대기·입장 중이면 기존 순번을 그대로 돌려준다.
      * 없는 공연·승인되지 않은 공연은 404, 예매 오픈 전이면 BOOKING_NOT_OPEN.
+     * 단, 선예매 기간 중 유효한 인증을 마친 회원은 일반 예매 오픈 전에도 들어올 수 있다.
      */
     public QueueStatusResponse enter(Long memberId, Long performanceId) throws Exception {
-        requireBookingOpen(performanceId);   // 없는 공연 id가 FK 오류(500)로 번지지 않도록 먼저 확인
+        requireBookingOpen(memberId, performanceId);   // 없는 공연 id가 FK 오류(500)로 번지지 않도록 먼저 확인
         synchronized (lock) {
             // 입장 권한 시간이 지난 행을 먼저 만료시켜야 옛 입장 행으로 줄 없이 들어오지 못한다
             refreshQueue(performanceId);
@@ -75,6 +79,19 @@ public class QueueManager {
         }
     }
 
+    /**
+     * 결제가 확정된 뒤 이 회원의 입장 자리를 비운다 (결제 확정 직후 호출).
+     * 입장(A) 상태가 아니면 아무 일도 하지 않고, 자리가 비면 기다리던 사람을 바로 입장시킨다.
+     * 이미 만료되어 줄 밖이면 EXPIRED 행은 건드리지 않으므로 여러 번 불러도 안전하다.
+     */
+    public void releaseEntry(Long memberId, Long performanceId) throws Exception {
+        synchronized (lock) {
+            if (queueDAO.expireTurnOf(memberId, performanceId) > 0) {
+                refreshQueue(performanceId);
+            }
+        }
+    }
+    
     /** 인증번호 발급. 입장 차례가 된 회원만 받을 수 있고, 호출할 때마다 새 코드로 바뀐다. */
     public String issueAuthCode(Long memberId, Long performanceId) throws Exception {
         String code = generateAuthCode();
@@ -128,14 +145,16 @@ public class QueueManager {
 
     // ---- 내부 ----
 
-    /** 승인된 공연이고 예매 오픈 시각이 지났는지 확인한다. */
-    private void requireBookingOpen(Long performanceId) throws Exception {
+    /** 승인된 공연이고 예매 오픈 시각이 지났는지(또는 선예매 인증을 마쳤는지) 확인한다. */
+    private void requireBookingOpen(Long memberId, Long performanceId) throws Exception {
         Performance performance = performanceDAO.findById(performanceId);
         // 없는 공연·심사 중·반려 공연은 대기열 대상이 아니다. 있는지 여부를 숨기려고 404
         if (performance == null || !performance.isApproved()) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        if (performance.getBookingOpenAt().after(new Date())) {
+        if (performance.getBookingOpenAt().after(new Date())
+                // 선예매 인증은 코드가 유효한 기간(시작~종료)에만 만들어지고 종료 시각에 만료된다
+                && !presaleCodeDAO.isVerified(memberId, performanceId)) {
             throw new ApiException(ErrorCode.BOOKING_NOT_OPEN);
         }
     }

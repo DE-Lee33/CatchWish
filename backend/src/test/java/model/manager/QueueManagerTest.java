@@ -18,6 +18,7 @@ import model.dao.JDBCUtil;
 import model.dao.PerformanceDAO;
 import model.dao.QueueDAO;
 import model.dto.QueueStatusResponse;
+import model.dao.PresaleCodeDAO;
 
 /**
  * 공용 DB 사용. seed.sql이 들어가 있어야 한다 (seed_user1, seed_user2, '재즈 인 더 시티', '인디 밴드 연합 공연 Vol.3').
@@ -32,7 +33,7 @@ public class QueueManagerTest {
         int entrySeconds = 900;
 
         TestQueueManager() {
-            super(new QueueDAO(), new PerformanceDAO(null));
+            super(new QueueDAO(), new PerformanceDAO(null), new PresaleCodeDAO(null));
         }
 
         @Override
@@ -232,6 +233,59 @@ public class QueueManagerTest {
     }
 
     @Test
+    public void 선예매_인증을_마친_회원은_예매_오픈_전에도_대기열에_진입한다() throws Exception {
+        Long notOpenId = queryId("SELECT PERFORMANCE_ID FROM PERFORMANCE WHERE PERFORMANCE_NAME = ?",
+                "인디 밴드 연합 공연 Vol.3");
+        Timestamp original = findBookingOpenAt(notOpenId);
+        updateBookingOpenAt(notOpenId, new Timestamp(System.currentTimeMillis() + 60L * 60 * 1000));
+        insertPresaleVerification(user1, notOpenId);
+        try {
+            TestQueueManager manager = new TestQueueManager();
+
+            // 인증을 마친 user1은 들어가고, 인증이 없는 user2는 여전히 막힌다
+            assertEquals("ADMITTED", manager.enter(user1, notOpenId).status());
+            try {
+                manager.enter(user2, notOpenId);
+                fail("ApiException이 발생해야 합니다");
+            } catch (ApiException e) {
+                assertEquals(ErrorCode.BOOKING_NOT_OPEN, e.getErrorCode());
+            }
+        } finally {
+            deletePresaleVerification(user1, notOpenId);
+            deleteQueueRowsOf(notOpenId);
+            updateBookingOpenAt(notOpenId, original);
+        }
+    }
+
+    @Test
+    public void 결제_후_입장_자리를_해제하면_다음_대기자가_입장한다() throws Exception {
+        TestQueueManager manager = new TestQueueManager(); // 정원 1
+        manager.enter(user1, performanceId);
+        manager.enter(user2, performanceId);
+        manager.issueAuthCode(user1, performanceId);
+        assertTrue(manager.verify(user1, performanceId, "AB12CD"));
+
+        manager.releaseEntry(user1, performanceId);
+
+        // 결제를 마친 user1은 줄 밖이 되고, 기다리던 user2가 바로 입장한다
+        assertEquals("EXPIRED", manager.findQueueStatus(user1, performanceId).status());
+        assertEquals("ADMITTED", manager.findQueueStatus(user2, performanceId).status());
+    }
+
+    @Test
+    public void 입장_상태가_아닌_회원의_자리_해제는_아무_일도_하지_않는다() throws Exception {
+        TestQueueManager manager = new TestQueueManager();
+        manager.enter(user1, performanceId);
+        manager.enter(user2, performanceId);
+
+        manager.releaseEntry(user2, performanceId); // 대기 중인 user2
+        manager.releaseEntry(user2, performanceId); // 여러 번 불러도 안전
+
+        assertEquals("ADMITTED", manager.findQueueStatus(user1, performanceId).status());
+        assertEquals("WAITING", manager.findQueueStatus(user2, performanceId).status());
+    }
+    
+    @Test
     public void 심사_중인_공연은_대기열_진입이_404로_막힌다() throws Exception {
         // 시드: '봄날의 별빛 콘서트'는 심사중(P)
         Long pendingId = queryId("SELECT PERFORMANCE_ID FROM PERFORMANCE WHERE PERFORMANCE_NAME = ?",
@@ -298,6 +352,54 @@ public class QueueManagerTest {
         }
     }
 
+    // CREATED_AT을 고정값(2000-01-02)으로 넣어 두 테스트 데이터만 지운다 (seed의 선예매 인증은 2000-01-01)
+    private void insertPresaleVerification(Long memberId, Long perfId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    "INSERT INTO CHECK_AUTH_CODE (AUTH_CODE_ID, MEMBER_ID, PERFORMANCE_ID, IS_VERIFIED, EXPIRES_AT, CREATED_AT) "
+                    + "VALUES (SEQ_AUTH_CODE.NEXTVAL, ?, ?, 'Y', SYSDATE + 1, DATE '2000-01-02')",
+                    new Object[] { memberId, perfId });
+            jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    private void deletePresaleVerification(Long memberId, Long perfId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    "DELETE FROM CHECK_AUTH_CODE WHERE MEMBER_ID = ? AND PERFORMANCE_ID = ? AND CREATED_AT = DATE '2000-01-02'",
+                    new Object[] { memberId, perfId });
+            jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    private void deleteQueueRowsOf(Long perfId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters("DELETE FROM QUEUE WHERE PERFORMANCE_ID = ?", new Object[] { perfId });
+            jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (Exception ignore) { }
+            throw ex;
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+    
     private void deleteQueueRows() throws Exception {
         JDBCUtil jdbcUtil = new JDBCUtil();
         try {
