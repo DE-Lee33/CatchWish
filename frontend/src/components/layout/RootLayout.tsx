@@ -10,7 +10,7 @@ function RootLayout() {
     <>
 	  <header>
 	  <nav aria-label="주 메뉴">
-	            <Link to="/">CatchWish</Link>{' '}
+	            <Link to="/" className="logo">CatchWish</Link>{' '}
 	            <Link to="/search">검색</Link>
 
 	            {member === null && (

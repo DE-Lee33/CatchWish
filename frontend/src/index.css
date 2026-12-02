@@ -131,8 +131,9 @@ header nav {
   padding: var(--space-6) var(--space-5) var(--space-8);
 }
 
-/* 기본 버튼. 핵심 버튼은 .button-primary */
-button {
+/* 기본 버튼. 핵심 버튼은 .button-primary, 버튼처럼 보여야 하는 링크는 .button */
+button,
+.button {
   font: inherit;
   font-weight: 700;
   color: var(--color-primary);
@@ -148,13 +149,15 @@ button {
     background var(--transition);
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled),
+.button:hover {
   background: var(--button-background-hover);
   transform: translateY(-1px);
   box-shadow: var(--shadow-medium);
 }
 
-button:active:not(:disabled) {
+button:active:not(:disabled),
+.button:active {
   transform: scale(0.97);
   box-shadow: var(--shadow-small);
 }
@@ -292,6 +295,213 @@ dialog {
 
 dialog::backdrop {
   background: rgba(38, 56, 75, 0.4);
+}
+
+/* ---- 태그만으로 구분이 안 되는 것들: 컴포넌트가 className으로 고른다 ---- */
+
+.button {
+  display: inline-block;
+}
+
+.button:hover {
+  text-decoration: none;
+}
+
+header nav a {
+  color: var(--color-secondary);
+}
+
+header nav a.logo {
+  margin-right: auto;
+  color: var(--color-primary);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+/* 알림 목록은 헤더 높이를 밀어내지 않게 버튼 아래에 띄운다 */
+.notification {
+  position: relative;
+}
+
+.notification-panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  width: 260px;
+}
+
+.card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-small);
+}
+
+/* 가운데 좁게 두는 화면: 로그인·가입·결제·예매 완료 */
+.narrow {
+  max-width: 480px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* 카드 높이를 맞추고 버튼을 바닥에 붙인다 */
+.card-grid > li > .card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  transition:
+    transform var(--transition),
+    box-shadow var(--transition);
+}
+
+.card-grid > li > .card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-medium);
+}
+
+.card-grid > li > .card > .button {
+  margin-top: auto;
+  text-align: center;
+}
+
+.list {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.tag {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  padding: 2px var(--space-3);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-selected);
+  border-radius: 999px;
+}
+
+.tag-muted {
+  color: var(--color-secondary);
+  background: var(--color-accent-soft);
+}
+
+.muted {
+  color: var(--color-secondary);
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius);
+}
+
+/* 버튼·링크를 한 줄에 나란히 */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-bar {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.search-bar input {
+  flex: 1;
+}
+
+/* 탭: 트랙 안에서 고른 항목만 흰색으로 떠오른다. 고른 항목은 aria-pressed(토글)·aria-current(페이지·NavLink)로 표시 */
+.tab-track {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: var(--space-4);
+  padding: var(--space-1);
+  background: var(--color-selected);
+  border-radius: 12px;
+}
+
+.tab-track button,
+.tab-track a {
+  padding: var(--space-2) var(--space-4);
+  font-weight: 500;
+  color: var(--color-secondary);
+  background: transparent;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.tab-track button:hover:not(:disabled),
+.tab-track a:hover {
+  color: var(--color-primary);
+  background: transparent;
+  text-decoration: none;
+  transform: none;
+  box-shadow: none;
+}
+
+.tab-track [aria-pressed='true'],
+.tab-track [aria-current='page'] {
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-small);
+  opacity: 1;
+  cursor: default;
+}
+
+/* 좌석 맵은 남은 너비를 다 쓰고(화면에 맞춤 계산 기준) 패널은 오른쪽 고정 너비 */
+.seat-select-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(38, 56, 75, 0.4);
+}
+
+.modal {
+  min-width: 280px;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-medium);
 }
 
 /* 좌석 칸은 전역 버튼 모양(여백·그림자·움직임)을 받으면 작은 칸이 깨져서 되돌린다. 색은 SeatLayout이 정한다 */

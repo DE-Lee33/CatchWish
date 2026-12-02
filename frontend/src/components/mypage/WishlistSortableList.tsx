@@ -34,7 +34,7 @@ function WishlistSortableList({ items, onChanged, onError }: WishlistSortableLis
   }
 
   return (
-    <ol>
+    <ol className="list">
       {items.map((item, index) => (
         <li key={item.wishlist.wishlistId}>
           <strong>{item.performanceTitle}</strong>

@@ -82,7 +82,7 @@ function PaymentPage() {
   const seatsPath = `/performances/${state.performanceId}/seats`
 
   return (
-    <section>
+    <section className="card narrow">
       <h1>결제</h1>
       <p>
         {state.performanceName} · 예매번호 {bookingId}

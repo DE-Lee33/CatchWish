@@ -15,8 +15,10 @@ function NotFoundPage() {
       <p>404</p>
       <h1>페이지를 찾을 수 없습니다</h1>
       <p>주소가 올바른지 확인하거나 공연 목록으로 이동해주세요.</p>
-      <Link to="/">공연 목록으로</Link>
-      <button type="button" onClick={goBack}>이전 페이지</button>
+      <p className="actions">
+        <Link to="/" className="button">공연 목록으로</Link>
+        <button type="button" onClick={goBack}>이전 페이지</button>
+      </p>
     </section>
   )
 }
