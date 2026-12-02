@@ -7,7 +7,7 @@ type SeatLayoutProps = {
   seatList: Seat[]
   selectedSeatIds: ReadonlySet<number>
   onSelect: (seatId: number) => void
-  // M33 내 위시 구역. 이 구역 좌석은 상태 색은 그대로 두고 테두리만 겹쳐 그린다
+  // M33 내 위시 구역. 이 구역의 예매 가능 좌석에만 테두리를 겹쳐 그린다
   wishSectorIds: ReadonlySet<number>
 }
 
@@ -119,7 +119,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
         {wishSectorIds.size > 0 && (
           <>
             {' '}
-            <span style={{ color: SEAT_COLOR.wish }}>□</span> 내 위시 구역
+            <span style={{ color: SEAT_COLOR.wish }}>□</span> 내 위시 구역 (예매 가능)
           </>
         )}
       </p>
@@ -154,7 +154,8 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
           {seatList.map((seat) => {
             const available = seat.seatStatus === 'A'
             const selected = selectedSeatIds.has(seat.seatId)
-            const wished = wishSectorIds.has(seat.sectorId)
+            // 칸이 작으면 테두리가 칸을 거의 덮어 상태 색이 안 보인다. 이미 나간 좌석은 위시여도 의미가 없으니 테두리를 빼서 회색으로 구분되게 한다
+            const wished = available && wishSectorIds.has(seat.sectorId)
             return (
               <button
                 key={seat.seatId}
@@ -171,7 +172,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
                   padding: 0,
                   // 브라우저 기본 버튼 테두리(2px)는 작은 칸을 다 덮어서 1px로 줄인다
                   border: `1px solid ${SEAT_COLOR.border}`,
-                  // 테두리 굵기를 바꾸면 칸 크기가 달라지므로 안쪽으로 그리는 outline을 쓴다. 칸이 아주 작으면 칸 전체가 주황으로 보여 구역 덩어리로 보인다
+                  // 테두리 굵기를 바꾸면 칸 크기가 달라지므로 안쪽으로 그리는 outline을 쓴다
                   outline: wished ? `2px solid ${SEAT_COLOR.wish}` : undefined,
                   outlineOffset: -2,
                   background: selected
