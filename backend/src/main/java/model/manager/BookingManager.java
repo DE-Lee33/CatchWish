@@ -1,5 +1,6 @@
 package model.manager;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
@@ -12,7 +13,10 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import model.dao.BookingDAO;
 import model.dao.JDBCUtil;
+import model.domain.enums.BookingStatus;
 import model.dto.BookingHoldResponse;
+import model.dto.BookingResponse;
+import model.dto.BookingResponseDTO;
 
 @Service
 public class BookingManager {
@@ -73,6 +77,26 @@ public class BookingManager {
             throw new ApiException(ErrorCode.INTERNAL_ERROR);
         } finally {
             j.close();
+        }
+    }
+
+    /**
+     * M7 예매 내역. 결제 완료(C)만 좌석과 함께 최근 예매 순으로 돌려준다.
+     * 선점만 하고 시간이 지난 예매도 취소(X)로 쌓여서, 그대로 보여 주면 목록이 지저분해진다.
+     */
+    // ponytail: 예매마다 상세 조회 1번(N+1). 회원 한 명의 예매는 몇 건이라 괜찮고, 많아지면 좌석까지 한 번에 묶는 쿼리로 바꾼다
+    public List<BookingResponse> findMyBookings(Long memberId) {
+        try {
+            List<BookingResponse> bookings = new ArrayList<>();
+            for (BookingResponseDTO booking : bookingDAO.selectBookingsByMemberId(memberId)) {
+                if (booking.getBookingStatus() == BookingStatus.CONFIRMED) {
+                    bookings.add(bookingDAO.selectBookingDetail(booking.getBookingId(), memberId));
+                }
+            }
+            return bookings;
+        } catch (Exception e) {
+            log.error("예매 내역 조회 중 오류 memberId={}", memberId, e);
+            throw new ApiException(ErrorCode.INTERNAL_ERROR);
         }
     }
 

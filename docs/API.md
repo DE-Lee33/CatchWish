@@ -32,6 +32,7 @@
 | M2 | GET | `/api/members/me` | 내 로그인 정보 | 로그인 | 현지 |
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
+| M7 | GET | `/api/bookings` | 내 예매 내역 (결제 완료 건, 좌석 포함) | 로그인 | 현지 |
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
 | M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
@@ -99,6 +100,12 @@
 - 오류: `400 BAD_REQUEST` `loginId` 없음·형식 오류
 
 ## BookingController
+
+### `GET /api/bookings` 내 예매 내역
+결제 완료(`C`)된 예매만 최근 예매 순으로, 좌석과 함께 돌려줍니다. 선점 후 결제하지 않고 만료된 예매(`X`)와 결제 대기(`W`)는 빠집니다.
+- 요청: 없음 (회원은 세션에서)
+- 성공: `200` [BookingResponse](#bookingresponse) 배열 (0건이면 빈 배열)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음
 
 ### `POST /api/bookings/hold` 좌석 선점 및 예매 생성
 
@@ -393,6 +400,31 @@
   ]
 }
 ```
+
+### BookingResponse
+날짜는 epoch 밀리초 숫자입니다.
+```ts
+{
+  bookingId: number
+  memberId: number
+  performanceId: number
+  performanceName: string
+  bookingStatus: string        // C 확정 · W 결제 대기 · X 취소 (BookingStatus 코드)
+  createdAt: number            // 예매 시각
+  refundAccount: string | null
+  seats: {
+    seatId: number
+    seatNumber: string
+    rowNum: string
+    columnNum: number
+    sectorName: string
+    gradeName: string
+    priceAtBooking: number     // 예매 당시 좌석 가격 (원)
+  }[]
+}
+```
+
+---
 
 ### BookingHoldResponse
 
