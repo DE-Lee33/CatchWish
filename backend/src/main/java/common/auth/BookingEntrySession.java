@@ -38,6 +38,13 @@ public final class BookingEntrySession {
         }
     }
 
+    /** 결제가 끝난 뒤 이 공연의 입장 권한을 거둔다. 없어도 아무 일도 하지 않는다 */
+    public static void revoke(HttpSession session, Long performanceId) {
+        synchronized (session) {
+            entries(session).remove(performanceId);
+        }
+    }
+    
     /** 권한이 없거나 만료되었으면 403 ENTRY_REQUIRED */
     public static void require(HttpSession session, Long performanceId) {
         if (!has(session, performanceId)) {
