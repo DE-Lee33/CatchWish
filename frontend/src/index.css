@@ -21,7 +21,7 @@
 
   --font-family: 'SUIT', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-size: 14px;
-  --font-logo: 'Pixelify Sans', var(--font-family);
+  --font-logo: 'Chewy', var(--font-family);
 
   /* 간격은 4px 배수 */
   --space-1: 4px;
@@ -323,8 +323,8 @@ header nav a.logo {
   margin-right: auto;
   color: var(--color-primary);
   font-family: var(--font-logo);
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 400;
   letter-spacing: 0.02em;
 }
 
