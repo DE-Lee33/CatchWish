@@ -1,5 +1,8 @@
 package controller;
 
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,6 +15,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.BookingHoldResponse;
+import model.dto.BookingResponse;
 import model.dto.HoldRequest;
 import model.manager.BookingManager;
 
@@ -22,6 +26,13 @@ public class BookingController {
 
     public BookingController(BookingManager bookingManager) {
         this.bookingManager = bookingManager;
+    }
+
+    // M7 내 예매 내역 (결제 완료 건, 좌석 포함). memberId는 세션에서만 받는다
+    @GetMapping
+    public List<BookingResponse> myBookings(HttpServletRequest request) {
+        LoginMember me = LoginSession.require(request);          // 비로그인이면 401
+        return bookingManager.findMyBookings(me.memberId());
     }
 
     @PostMapping("/hold")
