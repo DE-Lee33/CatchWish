@@ -166,7 +166,7 @@ public class PerformanceDAO {
 
     // ===================== M9 등록 =====================
 
-    /** M9 공연 등록: 심사중(P) 상태로 저장하고 생성된 공연 번호를 반환 */
+    /** M9 공연 등록: 심사중(P) 상태로 저장하고 생성된 공연 번호를 반환 -> TEMP: 즉시 승인(A) */
     // 단독용: 참여용을 호출하고 commit
     public long create(Performance p) throws SQLException {
         JDBCUtil jdbcUtil = new JDBCUtil();
@@ -175,7 +175,7 @@ public class PerformanceDAO {
             jdbcUtil.commit();
       
             p.setPerformanceId(performanceId);
-            p.setApprovalStatus(ApprovalStatus.PENDING);
+            p.setApprovalStatus(ApprovalStatus.APPROVED); // TEMP: 즉시 승인 (원래 STATUS_PENDING)
       
             return performanceId;
         } catch (Exception ex) {
@@ -194,17 +194,18 @@ public class PerformanceDAO {
                 + "APPROVAL_STATUS, CREATED_AT) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, SYSDATE)";
         long performanceId = nextSequence(jdbcUtil, "SEQ_PERFORMANCE");
+        
         jdbcUtil.setSqlAndParameters(sql, new Object[] {
                 performanceId, p.getRegistrantId(), p.getVenueTemplateId(),
                 p.getPerformanceName(), p.getGenre(), p.getCastInfo(), p.getDescription(),
                 p.getPosterUrl(), p.getRunningTime(), toTimestamp(p.getShowAt()),
                 toTimestamp(p.getBookingOpenAt()), toTimestamp(p.getCancelDeadlineAt()),
                 p.getMaxTicketsPerMember(), p.getVenueName(), p.getVenueAddress(),
-                STATUS_PENDING });
+                STATUS_APPROVED });                       // TEMP: 즉시 승인 (원래 STATUS_PENDING)
         jdbcUtil.executeUpdate();
 
         p.setPerformanceId(performanceId);
-        p.setApprovalStatus(ApprovalStatus.PENDING);
+        p.setApprovalStatus(ApprovalStatus.APPROVED);     // TEMP: 즉시 승인 (원래 PENDING)
         return performanceId;
     }
 
