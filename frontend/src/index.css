@@ -328,6 +328,11 @@ header nav a.logo {
   letter-spacing: 0.02em;
 }
 
+.member-name {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
 /* 알림 목록은 헤더 높이를 밀어내지 않게 버튼 아래에 띄운다 */
 .notification {
   position: relative;
