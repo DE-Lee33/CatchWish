@@ -16,7 +16,15 @@
       <result property="createdAt"     column="CREATED_AT"/>
     </association>
   </resultMap>
-
+	
+  <resultMap id="sectorOptionMap" type="model.dto.WishlistSectorOption">
+    <constructor>
+      <arg column="SECTOR_ID"   javaType="java.lang.Long"/>
+      <arg column="SECTOR_NAME" javaType="java.lang.String"/>
+      <arg column="GRADE_NAME"  javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+  
   <select id="selectWishlistByMemberId" resultMap="wishlistResponseMap">
     SELECT W.WISHLIST_ID, W.MEMBER_ID,
            W.PERFORMANCE_ID, W.SECTOR_ID, W.PRIORITY,
@@ -30,5 +38,16 @@
      WHERE W.MEMBER_ID = #{memberId}
      ORDER BY W.PRIORITY ASC NULLS LAST,
               W.CREATED_AT DESC
+  </select>
+  
+    <!-- 승인된 공연의 구역만. 심사 중·반려 공연의 구역 정보는 내보내지 않는다 -->
+  <select id="selectSectorOptions" resultMap="sectorOptionMap">
+    SELECT S.SECTOR_ID, S.SECTOR_NAME, G.GRADE_NAME
+      FROM SECTOR S
+      JOIN SEAT_GRADE G ON G.GRADE_ID = S.GRADE_ID
+      JOIN PERFORMANCE P ON P.PERFORMANCE_ID = S.PERFORMANCE_ID
+     WHERE S.PERFORMANCE_ID = #{performanceId}
+       AND P.APPROVAL_STATUS = 'A'
+     ORDER BY S.SECTOR_ID
   </select>
 </mapper>
