@@ -26,7 +26,14 @@ const COLUMN_LABEL_HEIGHT = 16
 const ROW_LABEL_SPACE = 12
 const COLUMN_LABEL_SPACE = 20
 
-const SEAT_COLOR = { selected: '#3b6ef5', available: '#4caf50', unavailable: '#ccc', wish: '#ff9800' } as const
+// 색 값은 index.css(--seat-*)에 둔다. Canvas로 바꾸면 fillStyle이 var()를 못 읽으니 getComputedStyle로 꺼내 쓴다
+const SEAT_COLOR = {
+  selected: 'var(--seat-selected)',
+  available: 'var(--seat-available)',
+  unavailable: 'var(--seat-unavailable)',
+  wish: 'var(--seat-wish)',
+  border: 'var(--seat-border)',
+} as const
 
 function clampSeatSize(size: number): number {
   return Math.min(MAX_SEAT_SIZE, Math.max(MIN_SEAT_SIZE, Math.floor(size)))
@@ -117,7 +124,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
         )}
       </p>
       {/* 무대는 항상 첫 행 위쪽 (#45 리뷰에서 정함) */}
-      <p style={{ textAlign: 'center' }}>무대</p>
+      <p className="seat-stage">무대</p>
       {/* 확대해서 화면보다 커지면 이 영역 안에서만 스크롤된다 */}
       <div ref={containerRef} style={{ overflow: 'auto', maxHeight: `${MAP_HEIGHT_RATIO * 100}vh` }}>
         <div
@@ -152,6 +159,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
               <button
                 key={seat.seatId}
                 type="button"
+                className="seat"
                 title={seat.seatNumber}
                 aria-label={`${seat.seatNumber} ${available ? '예매 가능' : '예매 불가'}${wished ? ' 위시 구역' : ''}`}
                 aria-pressed={selected}
@@ -162,7 +170,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
                   gridColumn: seat.columnNum + 1,
                   padding: 0,
                   // 브라우저 기본 버튼 테두리(2px)는 작은 칸을 다 덮어서 1px로 줄인다
-                  border: '1px solid #888',
+                  border: `1px solid ${SEAT_COLOR.border}`,
                   // 테두리 굵기를 바꾸면 칸 크기가 달라지므로 안쪽으로 그리는 outline을 쓴다. 칸이 아주 작으면 칸 전체가 주황으로 보여 구역 덩어리로 보인다
                   outline: wished ? `2px solid ${SEAT_COLOR.wish}` : undefined,
                   outlineOffset: -2,

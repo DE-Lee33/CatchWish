@@ -5,6 +5,7 @@ import { fetchPerformance, type PerformanceDetail } from '../api/performances.ts
 import ApprovalStatusBanner from '../components/performance/ApprovalStatusBanner.tsx'
 import BookingButton from '../components/performance/BookingButton.tsx'
 import PerformanceInfo from '../components/performance/PerformanceInfo.tsx'
+import PerformancePoster from '../components/performance/PerformancePoster.tsx'
 import SeatGradePriceTable from '../components/performance/SeatGradePriceTable.tsx'
 
 type Loaded = PerformanceDetail & {
@@ -67,9 +68,21 @@ function PerformanceDetailPage() {
     <section>
       {/* 미승인 공연은 예매할 수 없으니 버튼 대신 심사 상태를 보여 준다 */}
       {!detail.performance.approved && <ApprovalStatusBanner performance={detail.performance} />}
-      <PerformanceInfo performance={detail.performance} />
-      <SeatGradePriceTable gradeList={detail.gradeList} />
-      {detail.performance.approved && <BookingButton performance={detail.performance} now={detail.loadedAt} />}
+      {/* 포스터는 왼쪽, 공연 정보·가격·예매 버튼은 오른쪽 한 열로 읽히게 둔다 */}
+      <div className="detail-layout">
+        <PerformancePoster performance={detail.performance} />
+        <div>
+          <PerformanceInfo performance={detail.performance} />
+          <div className="card">
+            <SeatGradePriceTable gradeList={detail.gradeList} />
+          </div>
+          {detail.performance.approved && (
+            <div className="booking-actions">
+              <BookingButton performance={detail.performance} now={detail.loadedAt} />
+            </div>
+          )}
+        </div>
+      </div>
     </section>
   )
 }

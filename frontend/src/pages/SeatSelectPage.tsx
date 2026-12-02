@@ -258,9 +258,8 @@ function SeatSelectPage() {
       )}
       {lostCount > 0 && <p role="alert">선택한 좌석 중 {lostCount}석이 다른 사람이 먼저 예매해 선택에서 뺐습니다.</p>}
       {holdError && <p role="alert">{holdError}</p>}
-      {/* 좌석 맵은 남은 너비를 다 쓰고(화면에 맞춤 계산 기준), 패널은 오른쪽에 고정 너비로 둔다 */}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="seat-select-layout">
+        <div className="card">
           <SeatLayout
             seatList={loaded.seatList}
             selectedSeatIds={selection}
@@ -268,7 +267,7 @@ function SeatSelectPage() {
             wishSectorIds={new Set(wishSectors.map(({ sector }) => sector.sectorId))}
           />
         </div>
-        <div style={{ width: 260, flexShrink: 0 }}>
+        <div>
           <SelectedSeatPanel
             rows={selectedRows(loaded, selection)}
             onRemove={toggleSeat}

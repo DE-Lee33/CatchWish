@@ -62,20 +62,8 @@ export default function AuthCodeModal({ performanceId, onVerified, onExpired }: 
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <form
-        onSubmit={handleSubmit}
-        style={{ background: '#fff', color: '#111', padding: 24, borderRadius: 8, minWidth: 280 }}
-      >
+    <div className="modal-backdrop">
+      <form onSubmit={handleSubmit} className="modal">
         <h2>보안 문자 인증</h2>
         {image && <img src={image} alt="인증번호" width={160} height={56} />}
         <div>
@@ -90,7 +78,7 @@ export default function AuthCodeModal({ performanceId, onVerified, onExpired }: 
           maxLength={6}
           autoFocus
         />
-        <button type="submit" disabled={input.trim() === ''}>
+        <button type="submit" className="button-primary" disabled={input.trim() === ''}>
           확인
         </button>
         {message && <p role="alert">{message}</p>}

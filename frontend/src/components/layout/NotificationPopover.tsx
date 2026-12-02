@@ -37,6 +37,7 @@ export default function NotificationPopover() {
 
   return (
     <div
+      className="notification"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
           setOpen(false)
@@ -55,7 +56,7 @@ export default function NotificationPopover() {
       </button>
 
       {open && (
-        <section aria-label="알림">
+        <section aria-label="알림" className="card notification-panel">
           <h2>알림</h2>
 
           {state.status === 'loading' && (

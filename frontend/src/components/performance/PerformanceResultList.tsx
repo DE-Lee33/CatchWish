@@ -42,7 +42,7 @@ function PerformanceResultList({
       {loaded.performanceList.length === 0 ? (
         <p>없는 페이지입니다. 아래 번호를 눌러 이동해주세요.</p>
       ) : (
-        <ul>
+        <ul className="card-grid">
           {loaded.performanceList.map((performance) => (
             <li key={performance.performanceId}>
               <PerformanceCard performance={performance} now={loaded.loadedAt} />

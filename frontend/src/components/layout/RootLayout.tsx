@@ -10,8 +10,7 @@ function RootLayout() {
     <>
 	  <header>
 	  <nav aria-label="주 메뉴">
-	            <Link to="/">CatchWish</Link>{' '}
-	            <Link to="/search">검색</Link>
+	            <Link to="/" className="logo">CatchWish</Link>
 
 	            {member === null && (
 	              <>
@@ -24,6 +23,8 @@ function RootLayout() {
 	          {member && (
 	            <>
 				   {' '}
+				   {/* 브라우저 두 개로 다른 계정을 동시에 쓸 때 누구로 로그인했는지 바로 보이게 한다 */}
+				   <span className="member-name">{member.loginId}님</span>{' '}
 				   <Link to="/mypage">마이페이지</Link>{' '}
 				   <Link to="/performances/new">공연 등록</Link>{' '}
 	              {/* 로그인 회원이 바뀌면 알림 목록 상태를 초기화한다. */}
