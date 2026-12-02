@@ -9,6 +9,7 @@ import model.domain.enums.ScheduleStatus;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
+import model.dto.CanceledTicketScheduleSummary;
 
 @Repository
 public class CanceledTicketScheduleDAO {
@@ -88,5 +89,34 @@ public class CanceledTicketScheduleDAO {
                 scheduleId, ScheduleStatus.PLANNED.getCode(), leadMinutes
         });
         return tx.executeUpdate();
+    }
+    public List<CanceledTicketScheduleSummary> findByPerformanceAndRegistrant(
+            long performanceId, long memberId) throws Exception {
+        JDBCUtil jdbc = new JDBCUtil();
+
+        try {
+            jdbc.setSqlAndParameters("""
+                    SELECT s.CANCELED_TICKET_SCHEDULE_ID, s.OPEN_AT
+                    FROM CANCELED_TICKET_SCHEDULE s
+                    JOIN PERFORMANCE p ON p.PERFORMANCE_ID = s.PERFORMANCE_ID
+                    WHERE s.PERFORMANCE_ID = ?
+                      AND p.REGISTRANT_ID = ?
+                    ORDER BY s.OPEN_AT DESC, s.CANCELED_TICKET_SCHEDULE_ID DESC
+                    """, new Object[] { performanceId, memberId });
+
+            List<CanceledTicketScheduleSummary> schedules = new ArrayList<>();
+
+            try (ResultSet rs = jdbc.executeQuery()) {
+                while (rs.next()) {
+                    schedules.add(new CanceledTicketScheduleSummary(
+                            rs.getLong("CANCELED_TICKET_SCHEDULE_ID"),
+                            rs.getTimestamp("OPEN_AT").getTime()));
+                }
+            }
+
+            return schedules;
+        } finally {
+            jdbc.close();
+        }
     }
 }

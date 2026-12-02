@@ -17,6 +17,8 @@ import model.dao.JDBCUtil;
 import model.dao.PerformanceDAO;
 import model.domain.CanceledTicketSchedule;
 import model.domain.Performance;
+import java.util.List;
+import model.dto.CanceledTicketScheduleSummary;
 
 
 @Service
@@ -118,5 +120,9 @@ public class CanceledTicketScheduleManager {
         } finally {
             tx.close();
         }
+    }
+    public List<CanceledTicketScheduleSummary> getSchedules(
+            long performanceId, long memberId) throws Exception {
+        return scheduleDAO.findByPerformanceAndRegistrant(performanceId, memberId);
     }
 }
