@@ -15,7 +15,7 @@ function WishSeatPanel({ wishSectors }: WishSeatPanelProps) {
   // 위시가 없는 사람에게는 빈 상자를 보여 줄 이유가 없다
   if (wishSectors.length === 0) return null
   return (
-    <aside aria-label="내 위시 구역">
+    <aside aria-label="내 위시 구역" className="card">
       <h2>내 위시 구역</h2>
       <ol>
         {wishSectors.map(({ sector, priority }) => (

@@ -12,7 +12,7 @@ type SelectedSeatPanelProps = {
 // M22 선택 좌석 패널: 고른 좌석의 번호·구역·등급·가격과 합계, [예매하기]
 function SelectedSeatPanel({ rows, onRemove, onHold, holding }: SelectedSeatPanelProps) {
   return (
-    <aside aria-label="선택한 좌석">
+    <aside aria-label="선택한 좌석" className="card">
       <h2>선택한 좌석</h2>
       {rows.length === 0 ? (
         <p>좌석 맵에서 좌석을 선택해주세요.</p>
@@ -31,7 +31,7 @@ function SelectedSeatPanel({ rows, onRemove, onHold, holding }: SelectedSeatPane
         </ul>
       )}
       <p>합계 {totalPrice(rows).toLocaleString('ko-KR')}원</p>
-      <button type="button" onClick={onHold} disabled={rows.length === 0 || holding}>
+      <button type="button" className="button-primary" onClick={onHold} disabled={rows.length === 0 || holding}>
         {holding ? '예매 중...' : '예매하기'}
       </button>
     </aside>

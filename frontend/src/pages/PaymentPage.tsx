@@ -82,7 +82,7 @@ function PaymentPage() {
   const seatsPath = `/performances/${state.performanceId}/seats`
 
   return (
-    <section>
+    <section className="card narrow">
       <h1>결제</h1>
       <p>
         {state.performanceName} · 예매번호 {bookingId}
@@ -119,7 +119,7 @@ function PaymentPage() {
         ))}
       </fieldset>
       {errorMessage && <p role="alert">{errorMessage}</p>}
-      <button type="button" onClick={handlePay} disabled={paying || expired}>
+      <button type="button" className="button-primary" onClick={handlePay} disabled={paying || expired}>
         {paying ? '결제 중...' : '결제하기'}
       </button>
     </section>

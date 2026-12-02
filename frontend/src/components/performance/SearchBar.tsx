@@ -15,7 +15,7 @@ function SearchBar({ keyword, onSearch }: SearchBarProps) {
   }
 
   return (
-    <form role="search" onSubmit={handleSubmit}>
+    <form role="search" className="search-bar" onSubmit={handleSubmit}>
       <input
         type="search"
         name="keyword"

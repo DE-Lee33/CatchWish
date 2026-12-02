@@ -19,12 +19,14 @@ function LoginPage() {
   if (member) return <Navigate to={toSafePath(searchParams.get('redirect'))} replace />
 
   return (
-    <section>
+    <section className="card narrow">
       <h1>로그인</h1>
       <p>공연 예매와 내 정보를 이용하려면 로그인해주세요.</p>
       <LoginForm />
-      <Link to="/signup">회원가입</Link>
-      <Link to="/">홈으로</Link>
+      <p className="actions">
+        <Link to="/signup">회원가입</Link>
+        <Link to="/">홈으로</Link>
+      </p>
     </section>
   )
 }
