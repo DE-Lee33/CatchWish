@@ -41,6 +41,13 @@
 
   --content-width: 1120px;
 
+  /* 좌석 상태 색. 선택 가능은 팔레트 Accent, 예매됨은 그와 밝기가 겹치지 않게 더 연하게 */
+  --seat-available: #a9c6e3;
+  --seat-selected: #3b6ef5;
+  --seat-unavailable: #e2e6ea;
+  --seat-wish: #ff9800;
+  --seat-border: #c3d1df;
+
   /* OS가 다크 모드여도 브라우저가 입력창·버튼을 검게 그리지 않게 한다 */
   color-scheme: light;
 }
@@ -517,6 +524,15 @@ button.seat:hover:not(:disabled),
 button.seat:active:not(:disabled) {
   transform: none;
   box-shadow: none;
+}
+
+.seat-stage {
+  padding: var(--space-1);
+  font-weight: 700;
+  text-align: center;
+  color: var(--color-secondary);
+  background: var(--color-accent-soft);
+  border-radius: var(--radius);
 }
 
 @media (prefers-reduced-motion: reduce) {
