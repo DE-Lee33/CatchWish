@@ -32,6 +32,7 @@
 | M2 | GET | `/api/members/me` | 내 로그인 정보 | 로그인 | 현지 |
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
+| M7 | GET | `/api/bookings` | 내 예매 내역 (결제 완료 건, 좌석 포함) | 로그인 | 현지 |
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
 | M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
@@ -100,6 +101,12 @@
 
 ## BookingController
 
+### `GET /api/bookings` 내 예매 내역
+결제 완료(`C`)된 예매만 최근 예매 순으로, 좌석과 함께 돌려줍니다. 선점 후 결제하지 않고 만료된 예매(`X`)와 결제 대기(`W`)는 빠집니다.
+- 요청: 없음 (회원은 세션에서)
+- 성공: `200` [BookingResponse](#bookingresponse) 배열 (0건이면 빈 배열)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음
+
 ### `POST /api/bookings/hold` 좌석 선점 및 예매 생성
 
 로그인한 회원이 선택한 공연의 좌석을 선점하고 예매 정보를 생성합니다. 선점된 좌석은 약 10분 동안 유지되며, 만료되면 자동으로 예매가 취소되고 좌석이 복원됩니다.
@@ -118,7 +125,7 @@
 ## PaymentController
 
 ### `POST /api/payments` 결제 확정
-선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다.
+선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다. 결제가 끝나면 그 공연의 대기열 입장 자리와 예매 입장 권한을 거두므로, 더 예매하려면 다시 줄을 서야 합니다.
 - 요청: `{ "bookingId": number, "paymentMethod": "CARD" | "BANK_TRANSFER" }`
 - 성공: `200` [PaymentResponse](#paymentresponse)
 - 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` bookingId 누락·결제 수단이 목록에 없음 · `409 HOLD_EXPIRED` 선점 시간 만료, 이미 결제됨, 내 예매가 아님, 없는 예매 (구분하지 않음)
@@ -394,6 +401,31 @@
 }
 ```
 
+### BookingResponse
+날짜는 epoch 밀리초 숫자입니다.
+```ts
+{
+  bookingId: number
+  memberId: number
+  performanceId: number
+  performanceName: string
+  bookingStatus: string        // C 확정 · W 결제 대기 · X 취소 (BookingStatus 코드)
+  createdAt: number            // 예매 시각
+  refundAccount: string | null
+  seats: {
+    seatId: number
+    seatNumber: string
+    rowNum: string
+    columnNum: number
+    sectorName: string
+    gradeName: string
+    priceAtBooking: number     // 예매 당시 좌석 가격 (원)
+  }[]
+}
+```
+
+---
+
 ### BookingHoldResponse
 
 ```ts
@@ -414,6 +446,7 @@
 ```ts
 {
   bookingId: number
+  performanceId: number
   paymentAmount: number  // 실제 결제된 금액 (원, 좌석 가격 합)
   paymentMethod: string  // CARD | BANK_TRANSFER
 }

@@ -13,6 +13,7 @@ import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
 import model.dao.PaymentDAO;
+import model.dto.BookingResponse;
 import model.dto.PaymentRequestDTO;
 import model.dto.PaymentResponse;
 
@@ -43,6 +44,11 @@ public class PaymentManager {
 
         JDBCUtil j = new JDBCUtil();
         try {
+            // 0) 결제 후 대기열 자리를 거두려면 공연 번호가 필요하다. 남의 예매·없는 예매는 null이라 1)과 같은 오류로 묶는다
+            BookingResponse booking = bookingDAO.selectBookingDetail(bookingId, memberId);
+            if (booking == null) {
+                throw new ApiException(ErrorCode.HOLD_EXPIRED);
+            }
             // 1) 예매 W→C. 조건(내 예매, W, 만료 전)이 하나라도 안 맞으면 0행.
             //    홀드 만료 스케줄러도 같은 행을 "W일 때만" 바꾸므로, 동시에 오면 Oracle 행 잠금으로 한쪽이 기다렸다가 0행이 된다
             //    예매를 좌석보다 먼저 바꾸는 순서도 스케줄러(예매 → 좌석)와 같아 서로 잠금을 기다리는 교착이 안 생긴다
@@ -60,7 +66,7 @@ public class PaymentManager {
             paymentDAO.updatePaymentSuccess(j, bookingId, transactionId);
 
             j.commit();
-            return new PaymentResponse(bookingId, amount, paymentMethod);
+            return new PaymentResponse(bookingId, booking.getPerformanceId(), amount, paymentMethod);
         } catch (ApiException e) {
             rollbackQuietly(j);
             throw e;
