@@ -90,7 +90,7 @@ export default function AuthCodeModal({ performanceId, onVerified, onExpired }: 
           maxLength={6}
           autoFocus
         />
-        <button type="submit" disabled={input.trim() === ''}>
+        <button type="submit" className="button-primary" disabled={input.trim() === ''}>
           확인
         </button>
         {message && <p role="alert">{message}</p>}

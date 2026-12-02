@@ -119,7 +119,7 @@ function PaymentPage() {
         ))}
       </fieldset>
       {errorMessage && <p role="alert">{errorMessage}</p>}
-      <button type="button" onClick={handlePay} disabled={paying || expired}>
+      <button type="button" className="button-primary" onClick={handlePay} disabled={paying || expired}>
         {paying ? '결제 중...' : '결제하기'}
       </button>
     </section>

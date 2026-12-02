@@ -31,7 +31,7 @@ function SelectedSeatPanel({ rows, onRemove, onHold, holding }: SelectedSeatPane
         </ul>
       )}
       <p>합계 {totalPrice(rows).toLocaleString('ko-KR')}원</p>
-      <button type="button" onClick={onHold} disabled={rows.length === 0 || holding}>
+      <button type="button" className="button-primary" onClick={onHold} disabled={rows.length === 0 || holding}>
         {holding ? '예매 중...' : '예매하기'}
       </button>
     </aside>

@@ -16,6 +16,8 @@
 
   --button-background: #f2f7fc;
   --button-background-hover: #e8f0f9;
+  --button-primary-background: #3e5c7e;
+  --button-primary-background-hover: #4a6889;
 
   --font-family: 'SUIT', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-size: 14px;
@@ -155,6 +157,16 @@ button:hover:not(:disabled) {
 button:active:not(:disabled) {
   transform: scale(0.97);
   box-shadow: var(--shadow-small);
+}
+
+/* 핵심 버튼: 화면에서 다음 단계로 넘어가는 버튼 하나(로그인·가입·예매하기·결제하기 등) */
+.button-primary {
+  color: #ffffff;
+  background: var(--button-primary-background);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--button-primary-background-hover);
 }
 
 button:disabled {
