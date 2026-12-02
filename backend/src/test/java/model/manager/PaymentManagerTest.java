@@ -12,6 +12,7 @@ import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
 import model.dao.PaymentDAO;
+import model.dto.BookingResponse;
 import model.dto.PaymentRequestDTO;
 import model.dto.PaymentResponse;
 
@@ -19,6 +20,12 @@ public class PaymentManagerTest {
 
 	private static class FakeBookingDAO extends BookingDAO {
 		int confirmedRows = 1;
+		BookingResponse booking = bookingOf(7L);
+
+		@Override
+		public BookingResponse selectBookingDetail(Long bookingId, Long memberId) {
+			return booking;
+		}
 
 		@Override
 		public int updateBookingStatusToConfirmed(JDBCUtil jdbcUtil, Long bookingId, Long memberId) {
@@ -59,6 +66,12 @@ public class PaymentManagerTest {
 		}
 	}
 
+	private static BookingResponse bookingOf(Long performanceId) {
+		BookingResponse booking = new BookingResponse();
+		booking.setPerformanceId(performanceId);
+		return booking;
+	}
+
 	private final FakeBookingDAO bookingDAO = new FakeBookingDAO();
 	private final FakeBookingSeatDAO bookingSeatDAO = new FakeBookingSeatDAO();
 	private final FakePaymentDAO paymentDAO = new FakePaymentDAO();
@@ -69,6 +82,7 @@ public class PaymentManagerTest {
 		PaymentResponse response = paymentManager.pay(1L, 10L, "CARD");
 
 		assertEquals(10L, response.bookingId());
+		assertEquals(7L, response.performanceId());
 		assertEquals(230000L, response.paymentAmount());
 		assertEquals(10L, paymentDAO.inserted.getBookingId());
 		assertEquals(230000.0, paymentDAO.inserted.getPaymentAmount(), 0);
@@ -79,6 +93,16 @@ public class PaymentManagerTest {
 	@Test
 	public void 예매가_W가_아니거나_만료면_HOLD_EXPIRED이고_결제를_기록하지_않는다() {
 		bookingDAO.confirmedRows = 0;
+
+		ApiException e = assertThrows(ApiException.class, () -> paymentManager.pay(1L, 10L, "CARD"));
+
+		assertEquals(ErrorCode.HOLD_EXPIRED, e.getErrorCode());
+		assertNull(paymentDAO.inserted);
+	}
+
+	@Test
+	public void 내_예매가_아니거나_없는_예매면_HOLD_EXPIRED이고_결제를_기록하지_않는다() {
+		bookingDAO.booking = null;
 
 		ApiException e = assertThrows(ApiException.class, () -> paymentManager.pay(1L, 10L, "CARD"));
 

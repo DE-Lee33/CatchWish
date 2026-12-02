@@ -118,7 +118,7 @@
 ## PaymentController
 
 ### `POST /api/payments` 결제 확정
-선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다.
+선점(W)한 예매를 모의 결제로 확정합니다. 예매 `W→C`, 좌석 `H→B`, 결제 기록 `C`를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 결제 금액은 서버가 선점 때 저장한 좌석 가격의 합으로 계산합니다(요청에 금액 없음). 결제 실패(거절) 처리는 없습니다. 결제가 끝나면 그 공연의 대기열 입장 자리와 예매 입장 권한을 거두므로, 더 예매하려면 다시 줄을 서야 합니다.
 - 요청: `{ "bookingId": number, "paymentMethod": "CARD" | "BANK_TRANSFER" }`
 - 성공: `200` [PaymentResponse](#paymentresponse)
 - 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` bookingId 누락·결제 수단이 목록에 없음 · `409 HOLD_EXPIRED` 선점 시간 만료, 이미 결제됨, 내 예매가 아님, 없는 예매 (구분하지 않음)
@@ -414,6 +414,7 @@
 ```ts
 {
   bookingId: number
+  performanceId: number
   paymentAmount: number  // 실제 결제된 금액 (원, 좌석 가격 합)
   paymentMethod: string  // CARD | BANK_TRANSFER
 }
