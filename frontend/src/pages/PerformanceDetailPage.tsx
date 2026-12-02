@@ -7,6 +7,7 @@ import BookingButton from '../components/performance/BookingButton.tsx'
 import PerformanceInfo from '../components/performance/PerformanceInfo.tsx'
 import PerformancePoster from '../components/performance/PerformancePoster.tsx'
 import SeatGradePriceTable from '../components/performance/SeatGradePriceTable.tsx'
+import WishlistButton from '../components/performance/WishlistButton.tsx'
 
 type Loaded = PerformanceDetail & {
   // 예매 버튼 상태 기준 시각. 렌더링 중 Date.now()는 그릴 때마다 달라져 응답 받은 시각으로 고정한다 (목록과 같은 방식)
@@ -79,6 +80,8 @@ function PerformanceDetailPage() {
           {detail.performance.approved && (
             <div className="booking-actions">
               <BookingButton performance={detail.performance} now={detail.loadedAt} />
+              {/* 위시(M12)도 예매할 수 있는 공연에만 의미가 있어 같은 조건 안에 둔다 */}
+              <WishlistButton performanceId={detail.performance.performanceId} />
             </div>
           )}
         </div>
