@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -15,6 +16,7 @@ import common.auth.LoginMember;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.MyInfoResponse;
+import model.dto.MyInfoUpdateRequest;
 import model.dto.SignupRequest;
 import model.manager.MemberManager;
 
@@ -53,5 +55,13 @@ public class MemberController {
 	public MyInfoResponse getMyInfo(HttpServletRequest request) throws Exception {
 		LoginMember loginMember = LoginSession.require(request);
 		return MyInfoResponse.from(memberManager.findMember(loginMember.memberId()));
+	}
+
+	// M3-2 내 정보 수정. 세션의 이름은 아무도 읽지 않아 갱신하지 않는다 (DECISIONS "세션 이름 갱신")
+	@PutMapping("/me/profile")
+	public MyInfoResponse updateMyInfo(@RequestBody MyInfoUpdateRequest body, HttpServletRequest request) throws Exception {
+		LoginMember loginMember = LoginSession.require(request);
+		return MyInfoResponse.from(memberManager.update(loginMember.memberId(), body.memberName(), body.email(),
+				body.currentPassword(), body.newPassword()));
 	}
 }

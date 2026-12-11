@@ -31,6 +31,7 @@
 | M2 | POST | `/api/auth/logout` | 로그아웃 | - | 현지 |
 | M2 | GET | `/api/members/me` | 내 로그인 정보 | 로그인 | 현지 |
 | M3 | GET | `/api/members/me/profile` | 내 정보 (마이페이지 내 정보 탭) | 로그인 | 현지 |
+| M3 | PUT | `/api/members/me/profile` | 내 정보 수정 (이름·이메일·비밀번호) | 로그인 | 현지 |
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
 | M7 | GET | `/api/bookings` | 내 예매 내역 (결제 완료 건, 좌석 포함) | 로그인 | 현지 |
@@ -89,6 +90,16 @@
 
 - 성공: `200` `{ "loginId": string, "memberName": string, "email": string, "createdAt": number }` (`createdAt`은 epoch 밀리초)
 - 오류: `401 AUTH_REQUIRED` · `404 NOT_FOUND` 세션은 있는데 회원 행이 없음
+
+### `PUT /api/members/me/profile` 내 정보 수정
+
+현재 비밀번호가 맞아야 바뀝니다. 아이디는 바꿀 수 없습니다. 이름·이메일만 바꿀 때도 현재 비밀번호가 필요합니다.
+
+- 요청: `{ "memberName": string, "email": string, "currentPassword": string, "newPassword": string | null }`
+  - `memberName` 공백만 불가 · `email` 형식 검사(가입과 같음) · `currentPassword` 필수 · `newPassword` null이면 그대로, 값이 있으면 8자 이상
+- 성공: `200` 수정된 내 정보 (`GET /api/members/me/profile`과 같은 모양)
+- 오류: `400 BAD_REQUEST` 빈 값·형식 오류 · `400 WRONG_PASSWORD` 현재 비밀번호 틀림 · `401 AUTH_REQUIRED` · `409 DUPLICATE_EMAIL` 남이 쓰는 이메일 (동시 수정으로 DB에서 막혀도 같은 응답)
+- 세션의 이름(`/api/members/me`의 `memberName`)은 갱신하지 않습니다. 다시 로그인하면 바뀐 이름이 나옵니다
 
 ### `POST /api/members` 회원가입
 

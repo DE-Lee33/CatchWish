@@ -34,9 +34,18 @@ public class MemberManagerTest {
 			return "hyunji01".equals(loginId);
 		}
 
+		// hyunji01(1번)의 이메일과 다른 회원(2번)의 이메일이 사용 중. 본인 번호를 빼고 찾으면 자기 이메일은 중복이 아니다
 		@Override
 		public boolean existsEmail(String email, long excludeMemberId) {
-			return "hyunji01@test.com".equals(email);
+			return ("hyunji01@test.com".equals(email) && excludeMemberId != 1) || "other@test.com".equals(email);
+		}
+
+		private Member updated;
+
+		@Override
+		public int update(Member member) {
+			updated = member;
+			return 1;
 		}
 
 		@Override
@@ -110,6 +119,39 @@ public class MemberManagerTest {
 	@Test
 	public void 세션은_있는데_회원_행이_없으면_NOT_FOUND() {
 		assertErrorCode(ErrorCode.NOT_FOUND, () -> memberManager.findMember(999));
+	}
+
+	@Test
+	public void 현재_비밀번호가_틀리면_WRONG_PASSWORD() {
+		assertErrorCode(ErrorCode.WRONG_PASSWORD,
+				() -> memberManager.update(1, "현지", "hyunji01@test.com", "test9999", null));
+	}
+
+	@Test
+	public void 남이_쓰는_이메일로_바꾸면_DUPLICATE_EMAIL() {
+		assertErrorCode(ErrorCode.DUPLICATE_EMAIL,
+				() -> memberManager.update(1, "현지", "other@test.com", "test1234", null));
+	}
+
+	@Test
+	public void 내_이메일_그대로_이름만_바꾸면_비밀번호_해시는_그대로() throws Exception {
+		memberManager.update(1, "새이름", "hyunji01@test.com", "test1234", null);
+		assertEquals("새이름", memberDAO.updated.getMemberName());
+		assertEquals(PasswordHasher.hash("test1234"), memberDAO.updated.getPasswordHash());
+	}
+
+	@Test
+	public void 새_비밀번호를_주면_해시가_바뀐다() throws Exception {
+		memberManager.update(1, "현지", "hyunji01@test.com", "test1234", "newpass99");
+		assertEquals(PasswordHasher.hash("newpass99"), memberDAO.updated.getPasswordHash());
+	}
+
+	@Test
+	public void 수정_입력이_규칙에_안_맞으면_BAD_REQUEST() {
+		assertErrorCode(ErrorCode.BAD_REQUEST, () -> memberManager.update(1, " ", "hyunji01@test.com", "test1234", null));
+		assertErrorCode(ErrorCode.BAD_REQUEST, () -> memberManager.update(1, "현지", "not-email", "test1234", null));
+		assertErrorCode(ErrorCode.BAD_REQUEST, () -> memberManager.update(1, "현지", "hyunji01@test.com", null, null));
+		assertErrorCode(ErrorCode.BAD_REQUEST, () -> memberManager.update(1, "현지", "hyunji01@test.com", "test1234", "short"));
 	}
 
 	@Test

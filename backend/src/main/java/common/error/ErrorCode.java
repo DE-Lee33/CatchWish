@@ -18,6 +18,8 @@ public enum ErrorCode {
     // 회원: 가입/정보 수정에서 어느 칸 오류인지 구분
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다."),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다."),
+    // 내 정보 수정 때 현재 비밀번호 확인 실패. 401이면 화면이 세션 만료로 보고 로그아웃시키므로 400
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
 
     // 예매 입장 (대기열·인증)
     BOOKING_NOT_OPEN(HttpStatus.BAD_REQUEST, "아직 예매가 오픈되지 않았습니다."),
