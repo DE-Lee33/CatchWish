@@ -64,6 +64,15 @@ public class MemberManager {
 		}
 	}
 
+	// M3-1 내 정보. 세션에는 이메일이 없어 DB에서 다시 읽는다. 세션은 있는데 회원 행이 없으면 NOT_FOUND
+	public Member findMember(long memberId) throws Exception {
+		Member member = memberDAO.findById(memberId);
+		if (member == null) {
+			throw new ApiException(ErrorCode.NOT_FOUND);
+		}
+		return member;
+	}
+
 	private static boolean matches(String value, String regex) {
 		return value != null && value.matches(regex);
 	}

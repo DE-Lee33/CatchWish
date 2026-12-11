@@ -1,6 +1,7 @@
 package controller;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,6 +25,7 @@ import common.auth.LoginSession;
 import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
+import model.domain.Member;
 import model.manager.MemberManager;
 
 public class MemberControllerTest {
@@ -53,6 +55,13 @@ public class MemberControllerTest {
 		@Override
 		public boolean existsLoginId(String loginId) {
 			return "hyunji01".equals(loginId);
+		}
+
+		@Override
+		public Member findMember(long memberId) {
+			Member member = new Member("hyunji01", "해시값", "현지", "hyunji01@test.com");
+			member.setMemberId(memberId);
+			return member;
 		}
 	}
 
@@ -99,6 +108,23 @@ public class MemberControllerTest {
 		mockMvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
 
 		mockMvc.perform(get("/api/members/me").session(session)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	public void 내_정보는_이메일을_주고_비밀번호_해시는_안_준다() throws Exception {
+		String json = mockMvc.perform(get("/api/members/me/profile").session(loggedInSession()))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+
+		JsonNode body = objectMapper.readTree(json);
+		assertEquals("hyunji01", body.get("loginId").asText());
+		assertEquals("hyunji01@test.com", body.get("email").asText());
+		assertFalse(body.has("passwordHash"));
+	}
+
+	@Test
+	public void 로그인_안_했으면_내_정보도_401() throws Exception {
+		mockMvc.perform(get("/api/members/me/profile")).andExpect(status().isUnauthorized());
 	}
 
 	@Test

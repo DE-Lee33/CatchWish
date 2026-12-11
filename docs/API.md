@@ -30,6 +30,7 @@
 | M2 | POST | `/api/auth/login` | 로그인 | - | 현지 |
 | M2 | POST | `/api/auth/logout` | 로그아웃 | - | 현지 |
 | M2 | GET | `/api/members/me` | 내 로그인 정보 | 로그인 | 현지 |
+| M3 | GET | `/api/members/me/profile` | 내 정보 (마이페이지 내 정보 탭) | 로그인 | 현지 |
 | M1 | POST | `/api/members` | 회원가입 | - | 현지 |
 | M1 | GET | `/api/members/check-id` | 아이디 중복확인 | - | 현지 |
 | M7 | GET | `/api/bookings` | 내 예매 내역 (결제 완료 건, 좌석 포함) | 로그인 | 현지 |
@@ -81,6 +82,13 @@
 
 - 성공: `200` [LoginMember](#loginmember)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료(30분)
+
+### `GET /api/members/me/profile` 내 정보
+
+마이페이지 내 정보 탭용. `/me`와 달리 DB에서 읽어 이메일·가입일까지 줍니다. 비밀번호 해시는 주지 않습니다.
+
+- 성공: `200` `{ "loginId": string, "memberName": string, "email": string, "createdAt": number }` (`createdAt`은 epoch 밀리초)
+- 오류: `401 AUTH_REQUIRED` · `404 NOT_FOUND` 세션은 있는데 회원 행이 없음
 
 ### `POST /api/members` 회원가입
 

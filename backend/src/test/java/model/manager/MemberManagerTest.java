@@ -44,6 +44,12 @@ public class MemberManagerTest {
 			created = member;
 			return 100;
 		}
+
+		// hyunji01의 회원 번호는 1로 둔다
+		@Override
+		public Member findById(long memberId) {
+			return memberId == 1 ? findByLoginId("hyunji01") : null;
+		}
 	}
 
 	// 중복 확인은 통과했는데 그 사이 다른 사람이 먼저 가입해 INSERT가 UNIQUE 위반으로 실패하는 상황
@@ -94,6 +100,16 @@ public class MemberManagerTest {
 	@Test
 	public void 해시값을_비밀번호로_넣으면_LOGIN_FAILED() {
 		assertLoginFailed("hyunji01", PasswordHasher.hash("test1234"));
+	}
+
+	@Test
+	public void 내_정보는_회원_번호로_찾는다() throws Exception {
+		assertEquals("hyunji01@test.com", memberManager.findMember(1).getEmail());
+	}
+
+	@Test
+	public void 세션은_있는데_회원_행이_없으면_NOT_FOUND() {
+		assertErrorCode(ErrorCode.NOT_FOUND, () -> memberManager.findMember(999));
 	}
 
 	@Test
