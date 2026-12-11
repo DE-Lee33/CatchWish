@@ -65,11 +65,11 @@ public class MemberDAO {
 		return findOne(SELECT_COLUMNS + "WHERE MEMBER_ID = ?", new Object[] { memberId });
 	}
 
-	/** M3-2 이름·이메일 수정: 변경된 행 수를 반환 */
+	/** M3-2 이름·이메일·비밀번호 해시를 한 문장으로 수정: 변경된 행 수를 반환 (비밀번호를 안 바꾸면 기존 해시를 그대로 넣는다) */
 	public int update(Member member) throws SQLException {
-		String sql = "UPDATE MEMBER SET MEMBER_NAME = ?, EMAIL = ? WHERE MEMBER_ID = ?";
+		String sql = "UPDATE MEMBER SET MEMBER_NAME = ?, EMAIL = ?, PASSWORD_HASH = ? WHERE MEMBER_ID = ?";
 		return executeChange(sql, new Object[] {
-				member.getMemberName(), member.getEmail(), member.getMemberId() });
+				member.getMemberName(), member.getEmail(), member.getPasswordHash(), member.getMemberId() });
 	}
 
 	/** M3-2 비밀번호 변경: 변경된 행 수를 반환 */
