@@ -75,7 +75,7 @@ export default function NotificationPopover() {
             <ul>
               {state.items.map((item) => (
                 <li key={item.notificationId}>
-                  {item.notificationType === 'CANCEL' ? '취소표 재오픈 안내' : '공연 알림'}
+					{item.notificationType === 'BOOKING_OPEN' ? '예매 오픈 안내' : item.notificationType === 'CANCEL' ? '취소표 재오픈 안내' : '공연 알림'}
                 </li>
               ))}
             </ul>

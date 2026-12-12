@@ -10,6 +10,8 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import scheduler.BookingOpenNotificationScheduler;
+
 import common.error.ApiException;
 import common.error.ErrorCode;
 import model.dao.JDBCUtil;
@@ -33,11 +35,17 @@ public class PerformanceManager {
     private final PerformanceDAO performanceDAO;
     private final SeatManager seatManager;
     private final FileStorage fileStorage;
+    private final BookingOpenNotificationScheduler bookingOpenNotificationScheduler;
 
-    public PerformanceManager(PerformanceDAO performanceDAO, SeatManager seatManager, FileStorage fileStorage) {
+    public PerformanceManager(
+            PerformanceDAO performanceDAO, 
+            SeatManager seatManager, 
+            FileStorage fileStorage,
+            BookingOpenNotificationScheduler bookingOpenNotificationScheduler) {
         this.performanceDAO = performanceDAO;
         this.seatManager = seatManager;
         this.fileStorage = fileStorage;
+        this.bookingOpenNotificationScheduler = bookingOpenNotificationScheduler;
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
@@ -144,6 +152,10 @@ public class PerformanceManager {
             performanceDAO.createRentalProof(jdbcUtil, vp);
 
             jdbcUtil.commit();
+            
+            // 공연 정보가 DB에 확정된 뒤 저장된 오픈 시각에 알림 발송을 예약한다.
+            bookingOpenNotificationScheduler.reschedule(perfId);
+            
             return perfId;
         } catch (Exception e) {
             // 순서 중요: Oracle은 commit 없이 close하면 자동 커밋하므로 rollback이 먼저
