@@ -59,6 +59,8 @@
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
+| M16 | GET | `/api/bookings/{bookingId}` | 예매 상세 (좌석 포함) | 로그인 | 다은 |
+| M17 | POST | `/api/bookings/{bookingId}/cancel` | 예매 취소 (환불 계좌 저장, 좌석 취소 대기) | 로그인 | 다은 |
 
 ---
 
@@ -125,6 +127,23 @@
 - 요청: 없음 (회원은 세션에서)
 - 성공: `200` [BookingResponse](#bookingresponse) 배열 (0건이면 빈 배열)
 - 오류: `401 AUTH_REQUIRED` 로그인하지 않음
+
+### `GET /api/bookings/{bookingId}` 예매 상세
+
+결제 완료(`C`) 예매와, 결제 후 취소한(환불 계좌가 남은 `X`) 예매만 볼 수 있습니다. 남의 예매·없는 예매·선점만 하다 만료된 예매는 구분하지 않고 모두 `404`입니다.
+
+- 경로·쿼리: `bookingId` number 필수
+- 성공: `200` [BookingResponse](#bookingresponse)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `404 NOT_FOUND` 없는 예매, 남의 예매, 볼 수 없는 상태의 예매 · `400 BAD_REQUEST` bookingId가 숫자가 아닐 때
+
+### `POST /api/bookings/{bookingId}/cancel` 예매 취소
+
+결제 완료(`C`) 예매를 취소합니다. 예매 `C→X`(환불 계좌 저장)와 좌석 `B→C`(취소 대기)를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 좌석은 바로 풀리지 않고 취소표 재오픈 시각(M27 일정)이 지나면 스케줄러가 예매 가능(`A`)으로 되돌립니다(M18). 결제(`PAYMENT`) 상태는 바꾸지 않습니다. 취소하면 이 공연의 내 확정 매수에서 빠집니다.
+
+- 경로·쿼리: `bookingId` number 필수
+- 요청: `{ "refundAccount": string }` 필수 · 앞뒤 공백 제거 후 1~50자
+- 성공: `200` 취소된 [BookingResponse](#bookingresponse) (`bookingStatus: "X"`, `refundAccount` 채워짐)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` 환불 계좌 없음·50자 초과 · `404 NOT_FOUND` 없는 예매 또는 남의 예매 · `400 CANCEL_DEADLINE_PASSED` 공연의 취소 기한(`cancelDeadlineAt`)이 지남 · `409 BOOKING_NOT_CANCELABLE` 이미 취소됨, 결제 전(`W`) 예매, 또는 동시에 취소 요청이 겹침
 
 ### `POST /api/bookings/hold` 좌석 선점 및 예매 생성
 

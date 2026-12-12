@@ -100,6 +100,116 @@ public class BookingManager {
         }
     }
 
+    /**
+     * M16 예매 상세. 결제 완료(C) 예매와, 결제 후 취소한(환불 계좌가 남은 X) 예매만 보여 준다.
+     * 남의 예매·없는 예매·선점만 하다 만료된 예매는 구분하지 않고 모두 404 (예매 번호가 있는지 알려 주지 않는다)
+     */
+    public BookingResponse findBooking(Long memberId, Long bookingId) {
+        try {
+            BookingResponse booking = bookingDAO.selectBookingDetail(bookingId, memberId);
+            if (booking == null || !isBookingHistory(booking)) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "예매 내역을 찾을 수 없습니다.");
+            }
+            return booking;
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("예매 상세 조회 중 오류 bookingId={} memberId={}", bookingId, memberId, e);
+            throw new ApiException(ErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    // 환불 계좌 컬럼 길이를 확인하지 못해 보수적으로 50자로 막는다 (DB 오류로 500이 나지 않게)
+    static final int MAX_REFUND_ACCOUNT_LENGTH = 50;
+
+    /**
+     * M17 예매 취소: 예매 C→X(+환불 계좌), 좌석 B→C(취소 대기)를 한 트랜잭션으로 처리한다.
+     * 좌석은 바로 풀리지 않고, 재오픈 시각에 restoreCancelledSeats()가 예매 가능(A)으로 되돌린다.
+     * 결제(PAYMENT) 상태는 바꾸지 않는다: 결제 취소 코드가 DB에 없다 (docs/STATUS_CODES.md)
+     */
+    public BookingResponse cancel(Long memberId, Long bookingId, String refundAccount) {
+        String account = refundAccount == null ? "" : refundAccount.trim();
+        if (bookingId == null || account.isEmpty() || account.length() > MAX_REFUND_ACCOUNT_LENGTH) {
+            throw new ApiException(ErrorCode.BAD_REQUEST,
+                    "환불 계좌를 " + MAX_REFUND_ACCOUNT_LENGTH + "자 이내로 입력해 주세요.");
+        }
+
+        JDBCUtil j = new JDBCUtil();
+        try {
+            // 1) 내 예매인지, 결제 완료 상태인지. 남의 예매·없는 예매는 404로 묶는다
+            BookingResponse booking = bookingDAO.selectBookingDetail(bookingId, memberId);
+            if (booking == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "예매 내역을 찾을 수 없습니다.");
+            }
+            if (booking.getBookingStatus() != BookingStatus.CONFIRMED) {
+                throw new ApiException(ErrorCode.BOOKING_NOT_CANCELABLE);
+            }
+            // 2) 취소 기한 (DB 시간 기준)
+            if (bookingDAO.selectCancelDeadlineState(j, bookingId, memberId) != 0) {
+                throw new ApiException(ErrorCode.CANCEL_DEADLINE_PASSED);
+            }
+            // 3) 예매 C→X. 조건부 UPDATE라 더블클릭·동시 요청이면 한쪽은 0행 → 이미 취소된 예매로 처리
+            if (bookingDAO.updateBookingStatusToCancelled(j, bookingId, memberId, account) == 0) {
+                throw new ApiException(ErrorCode.BOOKING_NOT_CANCELABLE);
+            }
+            // 4) 좌석 B→C. 확정된 예매인데 바꿀 좌석이 없으면 데이터가 이상한 것이라 되돌린다
+            //    (예매를 먼저 X로 바꿔야 이 UPDATE의 조건이 맞는다. 순서를 바꾸지 말 것)
+            if (bookingDAO.updateSeatStatusToCancelWaiting(j, bookingId, memberId) == 0) {
+                throw new IllegalStateException("취소 대기로 바꿀 좌석이 없습니다 bookingId=" + bookingId);
+            }
+            j.commit();
+        } catch (ApiException e) {
+            rollbackQuietly(j);
+            throw e;
+        } catch (Exception e) {
+            rollbackQuietly(j);
+            log.error("예매 취소 중 오류 bookingId={} memberId={}", bookingId, memberId, e);
+            throw new ApiException(ErrorCode.INTERNAL_ERROR);
+        } finally {
+            j.close();
+        }
+        return findBooking(memberId, bookingId);
+    }
+
+    /**
+     * M18 취소 좌석 복원 (스케줄러가 호출). 재오픈 시각이 지난 일정마다
+     * 일정 P→O 와 그 공연의 취소 대기(C) 좌석 → 예매 가능(A)을 한 트랜잭션으로 처리한다. 복원한 좌석 수 반환.
+     * 일정 단위로 commit해서 한 공연이 실패해도 다른 공연에 영향이 없다.
+     */
+    public int restoreCancelledSeats() {
+        int restored = 0;
+        JDBCUtil j = new JDBCUtil();
+        try {
+            for (BookingDAO.DueReopen due : bookingDAO.selectDueReopens(j)) {
+                try {
+                    // 다른 실행이 먼저 처리했으면 0행 → 건너뛴다
+                    if (bookingDAO.markScheduleOpened(j, due.scheduleId()) == 1) {
+                        restored += bookingDAO.restoreCancelPendingSeats(j, due.performanceId());
+                    }
+                    j.commit();
+                } catch (Exception e) {
+                    rollbackQuietly(j);
+                    log.error("취소 좌석 복원 실패 scheduleId={}", due.scheduleId(), e);
+                }
+            }
+        } catch (Exception e) {
+            rollbackQuietly(j);
+            log.error("취소표 재오픈 일정 조회 실패", e);
+            throw new ApiException(ErrorCode.INTERNAL_ERROR);
+        } finally {
+            j.close();
+        }
+        return restored;
+    }
+
+    // 예매 내역·상세에 보여 줄 예매: 결제 완료(C), 또는 결제 후 취소(X + 환불 계좌 있음)
+    private static boolean isBookingHistory(BookingResponse booking) {
+        BookingStatus status = booking.getBookingStatus();
+        if (status == BookingStatus.CONFIRMED) return true;
+        return status == BookingStatus.CANCELED
+                && booking.getRefundAccount() != null && !booking.getRefundAccount().isBlank();
+    }
+    
     /** 홀드 만료 처리 (스케줄러가 호출). 만료 처리한 예매 수 반환 */
     public int expireHolds() {
         int count = 0;
