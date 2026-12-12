@@ -38,34 +38,43 @@ public class PerformanceRegisterRequest {
     }
 
     public static class GradeInput {
-        String gradeKey;
+        Long gradeId;       // 수정(M10) 때만 사용: 기존 등급 번호
+        String gradeKey;    // 등록(M9) 때만 사용: 화면 임시 키
         String gradeName;
         int price;
-        
+
+        public Long getGradeId() {
+            return gradeId;
+        }
+
+        public void setGradeId(Long gradeId) {
+            this.gradeId = gradeId;
+        }
+
         public String getGradeKey() {
             return gradeKey;
         }
-        
+
         public void setGradeKey(String gradeKey) {
             this.gradeKey = gradeKey;
         }
-        
+
         public String getGradeName() {
             return gradeName;
         }
-        
+
         public void setGradeName(String gradeName) {
             this.gradeName = gradeName;
         }
-        
+
         public int getPrice() {
             return price;
         }
-        
+
         public void setPrice(int price) {
             this.price = price;
         }
-    } 
+    }
 
     public static class RentalInput {
         Date rentalStartAt;
@@ -129,29 +138,38 @@ public class PerformanceRegisterRequest {
 
     public static class SectorInput {
         String sectorName;
-        String gradeKey;
+        String gradeKey;    // 등록(M9) 때만 사용
+        Long gradeId;       // 좌석 구조 수정(M21) 때만 사용: 기존 등급 번호
         List<SeatInput> seats;
-        
+
         public String getSectorName() {
             return sectorName;
         }
-        
+
         public void setSectorName(String sectorName) {
             this.sectorName = sectorName;
         }
-        
+
         public String getGradeKey() {
             return gradeKey;
         }
-        
+
         public void setGradeKey(String gradeKey) {
             this.gradeKey = gradeKey;
         }
-        
+
+        public Long getGradeId() {
+            return gradeId;
+        }
+
+        public void setGradeId(Long gradeId) {
+            this.gradeId = gradeId;
+        }
+
         public List<SeatInput> getSeats() {
             return seats;
         }
-        
+
         public void setSeats(List<SeatInput> seats) {
             this.seats = seats;
         }

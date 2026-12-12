@@ -81,4 +81,14 @@ public class FileStorage {
         String n = Paths.get(name).getFileName().toString();
         return n.length() > 200 ? n.substring(n.length() - 200) : n;
     }
+    
+    /** 웹 경로(/upload/...)로 파일 삭제. 실패해도 예외를 던지지 않는다 (커밋 뒤 정리용) */
+    public void deleteByWebPath(String webPath) {
+        if (webPath == null || webPath.isBlank()) return;
+        try {
+            Files.deleteIfExists(resolve(webPath));
+        } catch (Exception ignore) {
+            // 이미 수정은 끝났으므로 정리 실패는 무시한다
+        }
+    }
 }

@@ -1,7 +1,10 @@
 package controller;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -11,6 +14,7 @@ import common.auth.LoginRequired;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.PerformanceSeatsResponse;
+import model.dto.SeatLayoutUpdateRequest;
 import model.manager.SeatManager;
 
 @RestController
@@ -31,5 +35,17 @@ public class SeatController {
         BookingEntrySession.require(request.getSession(), performanceId);
         LoginMember me = LoginSession.require(request);
         return seatManager.findSeatLayout(performanceId, me.memberId());
+    }
+    
+    // M21 좌석 배치 수정
+    @LoginRequired
+    @PutMapping
+    public ResponseEntity<Void> updateLayout(
+            @PathVariable long performanceId,
+            @RequestBody SeatLayoutUpdateRequest req,
+            HttpServletRequest request) throws Exception {
+        long memberId = LoginSession.require(request).memberId();
+        seatManager.updateSeatLayout(memberId, performanceId, req);
+        return ResponseEntity.noContent().build();
     }
 }
