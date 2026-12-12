@@ -120,4 +120,9 @@ public class NotificationManager {
             tx.close();
         }
     }
+    
+    // DAO가 알림 번호와 로그인 회원 번호가 모두 일치할 때만 수정한다.
+    public void markNotificationRead(long notificationId, long memberId) {
+        notificationDAO.updateReadStatus(notificationId, memberId);
+    }
 }

@@ -52,4 +52,15 @@ public class NotificationResponse {
     public Long getSendAt() {
         return sendAt;
     }
+    
+    // 읽음 처리
+    private boolean read;
+
+    public boolean isRead() {
+        return read;
+    }
+
+    public void setRead(boolean read) {
+        this.read = read;
+    }
 }

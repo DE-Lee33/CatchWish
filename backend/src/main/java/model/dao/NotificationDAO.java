@@ -391,7 +391,7 @@ public class NotificationDAO {
     // 로그인한 회원의 발송 완료 알림을 공연 정보와 함께 최신순으로 조회한다.
     public List<NotificationResponse> selectNotificationDetailsByMemberId(long memberId) {
         String sql = """
-                SELECT n.NOTIFICATION_ID, n.NOTIFICATION_TYPE, n.SEND_AT,
+                SELECT n.NOTIFICATION_ID, n.NOTIFICATION_TYPE, n.SEND_AT, n.IS_READ,
                        p.PERFORMANCE_ID, p.PERFORMANCE_NAME
                 FROM NOTIFICATION n
                 LEFT JOIN WISHLIST w
@@ -416,12 +416,16 @@ public class NotificationDAO {
                     Long performanceId = rs.wasNull() ? null : id;
                     java.sql.Timestamp sendAt = rs.getTimestamp("SEND_AT");
 
-                    items.add(new NotificationResponse(
+                    NotificationResponse notification = new NotificationResponse(
                             rs.getLong("NOTIFICATION_ID"),
                             rs.getString("NOTIFICATION_TYPE"),
                             performanceId,
                             rs.getString("PERFORMANCE_NAME"),
-                            sendAt == null ? null : sendAt.getTime()));
+                            sendAt == null ? null : sendAt.getTime());
+
+                    // DB의 Y/N을 응답의 true/false로 변환한다.
+                    notification.setRead("Y".equals(rs.getString("IS_READ")));
+                    items.add(notification);
                 }
             }
             return items;
