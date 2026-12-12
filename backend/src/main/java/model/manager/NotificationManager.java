@@ -8,12 +8,12 @@ import java.sql.Timestamp;
 
 import model.dao.JDBCUtil;
 import model.domain.Wishlist;
-
-import org.springframework.stereotype.Service;
-
 import model.dao.NotificationDAO;
 import model.domain.Notification;
 import model.dao.NotificationDAO.BookingOpenTime;
+import model.dto.NotificationResponse;
+
+import org.springframework.stereotype.Service;
 
 @Service
 public class NotificationManager {
@@ -24,8 +24,8 @@ public class NotificationManager {
     }
 
     // 로그인한 회원의 알림 목록을 최신순으로 조회(M32-1)
-    public List<Notification> getNotifications(long memberId) {
-        return notificationDAO.selectNotificationByMemberId(memberId);
+    public List<NotificationResponse> getNotifications(long memberId) {
+        return notificationDAO.selectNotificationDetailsByMemberId(memberId);
     }
     
     // 취소 대기 구역에 해당하는 위시리스트에 재오픈 알림을 생성(M28)

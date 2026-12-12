@@ -13,6 +13,7 @@ import model.domain.Wishlist;
 import model.domain.enums.SendStatus;
 import model.domain.enums.BookingStatus;
 import model.domain.enums.SeatStatus;
+import model.dto.NotificationResponse;
 
 @Repository
 public class NotificationDAO {
@@ -385,5 +386,49 @@ public class NotificationDAO {
         });
 
         return jdbcUtil.executeUpdate();
+    }
+    
+    // 로그인한 회원의 발송 완료 알림을 공연 정보와 함께 최신순으로 조회한다.
+    public List<NotificationResponse> selectNotificationDetailsByMemberId(long memberId) {
+        String sql = """
+                SELECT n.NOTIFICATION_ID, n.NOTIFICATION_TYPE, n.SEND_AT,
+                       p.PERFORMANCE_ID, p.PERFORMANCE_NAME
+                FROM NOTIFICATION n
+                LEFT JOIN WISHLIST w
+                       ON w.WISHLIST_ID = n.WISHLIST_ID
+                LEFT JOIN CANCELED_TICKET_SCHEDULE c
+                       ON c.CANCELED_TICKET_SCHEDULE_ID = n.CANCELED_TICKET_SCHEDULE_ID
+                LEFT JOIN PERFORMANCE p
+                       ON p.PERFORMANCE_ID = COALESCE(c.PERFORMANCE_ID, w.PERFORMANCE_ID)
+                WHERE n.MEMBER_ID = ? AND n.SEND_STATUS = ?
+                ORDER BY n.CREATED_AT DESC, n.NOTIFICATION_ID DESC
+                """;
+
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            jdbcUtil.setSqlAndParameters(
+                    sql, new Object[] { memberId, SendStatus.SENT.getCode() });
+
+            List<NotificationResponse> items = new ArrayList<>();
+            try (ResultSet rs = jdbcUtil.executeQuery()) {
+                while (rs.next()) {
+                    long id = rs.getLong("PERFORMANCE_ID");
+                    Long performanceId = rs.wasNull() ? null : id;
+                    java.sql.Timestamp sendAt = rs.getTimestamp("SEND_AT");
+
+                    items.add(new NotificationResponse(
+                            rs.getLong("NOTIFICATION_ID"),
+                            rs.getString("NOTIFICATION_TYPE"),
+                            performanceId,
+                            rs.getString("PERFORMANCE_NAME"),
+                            sendAt == null ? null : sendAt.getTime()));
+                }
+            }
+            return items;
+        } catch (Exception e) {
+            throw new RuntimeException("알림 목록 조회 실패", e);
+        } finally {
+            jdbcUtil.close();
+        }
     }
 }

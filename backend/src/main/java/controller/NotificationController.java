@@ -25,10 +25,6 @@ public class NotificationController {
     public List<NotificationResponse> getNotifications(HttpServletRequest request) {
         long memberId = LoginSession.require(request).memberId();
 
-        return notificationManager.getNotifications(memberId).stream()
-                .map(notification -> new NotificationResponse(
-                        notification.getNotificationId(),
-                        notification.getNotificationType()))
-                .toList();
+        return notificationManager.getNotifications(memberId);
     }
 }
