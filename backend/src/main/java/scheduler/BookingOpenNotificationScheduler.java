@@ -5,8 +5,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 
-import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,7 +17,7 @@ import model.dao.NotificationDAO.BookingOpenTime;
 import model.manager.NotificationManager;
 
 @Component
-public class BookingOpenNotificationScheduler {
+public class BookingOpenNotificationScheduler implements InitializingBean, DisposableBean {
     private static final Logger log =
             LoggerFactory.getLogger(BookingOpenNotificationScheduler.class);
 
@@ -31,8 +31,8 @@ public class BookingOpenNotificationScheduler {
         this.notificationManager = notificationManager;
     }
 
-    @PostConstruct
-    public synchronized void start() {
+    @Override
+    public synchronized void afterPropertiesSet() {
         taskScheduler.setThreadNamePrefix("booking-open-");
         taskScheduler.setRemoveOnCancelPolicy(true);
         taskScheduler.initialize();
@@ -97,8 +97,8 @@ public class BookingOpenNotificationScheduler {
         }
     }
 
-    @PreDestroy
-    public synchronized void stop() {
+    @Override
+    public synchronized void destroy() {
         // 서버 종료 시 대기 중인 예약을 정리한다.
         reservations.clear();
         taskScheduler.shutdown();
