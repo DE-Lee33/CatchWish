@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.sql.Timestamp;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,6 +27,9 @@ import model.dto.PerformanceRegisterRequest.GradeInput;
 import model.dto.PerformanceRegisterRequest.RentalInput;
 import model.storage.FileStorage;
 import model.storage.StoredFile;
+import model.dao.PresaleCodeDAO;
+import model.domain.PresaleCode;
+import model.dto.PerformanceRegisterRequest.PresaleInput;
 
 @Service
 public class PerformanceManager {
@@ -36,16 +40,19 @@ public class PerformanceManager {
     private final SeatManager seatManager;
     private final FileStorage fileStorage;
     private final BookingOpenNotificationScheduler bookingOpenNotificationScheduler;
+    private final PresaleCodeDAO presaleCodeDAO;
 
     public PerformanceManager(
             PerformanceDAO performanceDAO, 
             SeatManager seatManager, 
             FileStorage fileStorage,
-            BookingOpenNotificationScheduler bookingOpenNotificationScheduler) {
+            BookingOpenNotificationScheduler bookingOpenNotificationScheduler,
+            PresaleCodeDAO presaleCodeDAO) {
         this.performanceDAO = performanceDAO;
         this.seatManager = seatManager;
         this.fileStorage = fileStorage;
         this.bookingOpenNotificationScheduler = bookingOpenNotificationScheduler;
+        this.presaleCodeDAO = presaleCodeDAO;
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
@@ -139,6 +146,21 @@ public class PerformanceManager {
             seatManager.createLayout(jdbcUtil, perfId, req.getVenueTemplateId(),
                     req.getVenueName(), req.getVenueAddress(), req.getLayout(), gradeIdByKey);
 
+            // 선예매를 선택했으면 새 공연 번호로 코드를 저장한다.
+            PresaleInput presale = req.getPresale();
+            if (presale != null) {
+                PresaleCode code = new PresaleCode();
+                code.setPerformanceId(perfId);
+                code.setCodeValue(presale.codeValue().trim());
+                code.setSeatLimit(req.getMaxTicketsPerMember());
+                code.setStartAt(new Timestamp(presale.startAt()));
+                code.setEndAt(new Timestamp(presale.endAt()));
+
+                if (presaleCodeDAO.insertPresaleCode(jdbcUtil, code) != 1) {
+                    throw new IllegalStateException("선예매 코드를 저장하지 못했습니다.");
+                }
+            }
+            
             // 5. 대관 증빙: 롤백이 안 되는 파일 저장은 맨 뒤
             StoredFile proofFile = fileStorage.saveProof(proof);
             savedFiles.add(proofFile);
@@ -214,6 +236,30 @@ public class PerformanceManager {
             throw bad("템플릿을 불러왔다면 공연장 템플릿 정보가 필요합니다.");
 
         seatManager.validateLayout(r.getLayout(), gradeKeys);
+        validatePresale(r);
+    }
+    
+    // 선예매를 선택한 공연만 코드, 좌석 수, 기간을 검사한다.
+    private void validatePresale(PerformanceRegisterRequest request) {
+        PresaleInput presale = request.getPresale();
+        if (presale == null) {
+            return;
+        }
+
+        if (isBlank(presale.codeValue())) {
+            throw bad("선예매 코드를 입력해 주세요.");
+        }
+
+        Long startAt = presale.startAt();
+        Long endAt = presale.endAt();
+        if (startAt == null || endAt == null || startAt >= endAt) {
+            throw bad("선예매 시작 시각은 종료 시각보다 앞서야 합니다.");
+        }
+
+        // 선예매 종료와 일반 예매 오픈은 같은 시각으로 설정할 수 있다.
+        if (endAt > request.getBookingOpenAt().getTime()) {
+            throw bad("선예매 종료 시각은 일반 예매 오픈 시각을 넘을 수 없습니다.");
+        }
     }
 
     private ApiException bad(String message) {

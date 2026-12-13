@@ -22,33 +22,39 @@ public class PresaleCodeDAO {
     public int insertPresaleCode(PresaleCode code) {
         JDBCUtil jdbcUtil = new JDBCUtil();
 
-        String sql = "INSERT INTO PRESALE_CODE "
-                + "(CODE_ID, PERFORMANCE_ID, CODE_VALUE, SEAT_LIMIT, "
-                + "START_AT, END_AT, CREATED_AT) "
-                + "VALUES (SEQ_PRESALE_CODE.NEXTVAL, ?, ?, ?, ?, ?, SYSDATE)";
-
-        Object[] params = {
-                code.getPerformanceId(),
-                code.getCodeValue(),
-                code.getSeatLimit(),
-                code.getStartAt(),
-                code.getEndAt()
-        };
-
         try {
-            jdbcUtil.setSqlAndParameters(sql, params);
-            int result = jdbcUtil.executeUpdate();
+            int result = insertPresaleCode(jdbcUtil, code);
             jdbcUtil.commit();
             return result;
-
         } catch (Exception e) {
-            try { jdbcUtil.rollback(); } catch (SQLException ignore) { }  
+            try {
+                jdbcUtil.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
             throw new RuntimeException("선예매 코드 등록 실패", e);
-
         } finally {
             jdbcUtil.close();
         }
     }
+    
+    // 공연 등록에서는 전달받은 연결로 INSERT만 한다.
+    // 커밋과 롤백은 PerformanceManager가 공연 등록 전체에 대해 처리한다.
+    public int insertPresaleCode(JDBCUtil jdbcUtil, PresaleCode code) throws Exception {
+        String sql = "INSERT INTO PRESALE_CODE "
+             + "(CODE_ID, PERFORMANCE_ID, CODE_VALUE, SEAT_LIMIT, "
+             + "START_AT, END_AT, CREATED_AT) "
+             + "VALUES (SEQ_PRESALE_CODE.NEXTVAL, ?, ?, ?, ?, ?, SYSDATE)";
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
+             code.getPerformanceId(),
+             code.getCodeValue(),
+             code.getSeatLimit(),
+             code.getStartAt(),
+             code.getEndAt()
+        });
+     return jdbcUtil.executeUpdate();
+ }
 
     // 선예매 코드 중복 확인
     public boolean existsCode(Long performanceId, String codeValue) {
