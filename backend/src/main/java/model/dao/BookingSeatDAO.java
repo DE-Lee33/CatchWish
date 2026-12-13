@@ -138,7 +138,31 @@ public class BookingSeatDAO {
         jdbcUtil.setSqlAndParameters(sql, new Object[] { SeatStatus.HELD.getCode(), seatId, SeatStatus.AVAILABLE.getCode() });
         return jdbcUtil.executeUpdate();
     }
-    
+
+    // M23 결제 확정: 예매의 선점(H) 좌석을 예매완료(B)로. 트랜잭션 참여용, 0이면 호출한 쪽에서 롤백
+    public int updateSeatsToBooked(JDBCUtil jdbcUtil, long bookingId) throws Exception {
+        String sql = "UPDATE seat "
+                   + "SET seat_status = ? "
+                   + "WHERE seat_id IN ( "
+                   + "    SELECT seat_id "
+                   + "    FROM booking_seat "
+                   + "    WHERE booking_id = ? "
+                   + ") AND seat_status = ?";
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { SeatStatus.BOOKED.getCode(), bookingId, SeatStatus.HELD.getCode() });
+        return jdbcUtil.executeUpdate();
+    }
+
+    // M23 결제 금액: 선점 때 저장한 좌석 가격의 합. 화면이 보낸 금액은 믿지 않는다
+    public long selectTotalPrice(JDBCUtil jdbcUtil, long bookingId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT NVL(SUM(price_at_booking), 0) FROM booking_seat WHERE booking_id = ?",
+            new Object[] { bookingId });
+        ResultSet rs = jdbcUtil.executeQuery();
+        rs.next();
+        return rs.getLong(1);
+    }
+
     /**
      * [신규] 좌석 가격 조회. 좌석이 해당 공연의 구역(SECTOR)에 속하지 않으면 null (= 다른 공연 좌석).
      * ※ SEAT_GRADE.PRICE 컬럼명이 다르면 이 SQL만 수정

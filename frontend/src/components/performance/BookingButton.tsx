@@ -73,7 +73,7 @@ function BookingButton({ performance, now }: BookingButtonProps) {
 	  }
 
 	  if (!bookingNotOpen) {
-	    return <button type="button" onClick={startBooking}>예매하기</button>
+	    return <button type="button" className="button-primary" onClick={startBooking}>예매하기</button>
 	  }
 
 	  const status = result?.key === statusKey ? result.status : null
@@ -101,7 +101,7 @@ function BookingButton({ performance, now }: BookingButtonProps) {
 	        status?.verified ? (
 	          <>
 	            <p>선예매 인증 완료</p>
-	            <button type="button" onClick={startBooking}>선예매하기</button>
+	            <button type="button" className="button-primary" onClick={startBooking}>선예매하기</button>
 	          </>
 	        ) : (
 	          <button type="button" onClick={openPresale}>선예매 코드 입력</button>

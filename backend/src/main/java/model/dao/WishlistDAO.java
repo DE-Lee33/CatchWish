@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import org.springframework.stereotype.Repository;
 
 import model.dto.WishlistResponseDTO;
+import model.dto.WishlistSectorOption;
 import model.mapper.WishlistMapper;
 
 @Repository
@@ -53,7 +54,11 @@ public class WishlistDAO {
             throws Exception {
         return wishlistMapper.selectWishlistByMemberId(memberId);
     }
-
+    
+    // 2-1. 공연의 구역 선택지 조회 (MyBatis 이용)
+    public List<WishlistSectorOption> selectSectorOptions(Long performanceId) throws Exception {
+        return wishlistMapper.selectSectorOptions(performanceId);
+    }
 
     // 3. 위시리스트 삭제
     public int deleteWishlist(Long wishlistId, Long memberId)

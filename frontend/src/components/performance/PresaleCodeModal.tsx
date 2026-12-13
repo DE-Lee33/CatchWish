@@ -78,7 +78,7 @@ export default function PresaleCodeModal({ performanceId, onClose }: Props) {
         >
           닫기
         </button>
-        <button type="submit" disabled={submitting}>
+        <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? '인증 중…' : '인증하기'}
         </button>
       </form>

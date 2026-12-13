@@ -1,8 +1,10 @@
 package controller;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
@@ -24,6 +26,7 @@ import common.auth.LoginSession;
 import common.error.ApiException;
 import common.error.ErrorCode;
 import common.error.GlobalExceptionHandler;
+import model.domain.Member;
 import model.manager.MemberManager;
 
 public class MemberControllerTest {
@@ -53,6 +56,23 @@ public class MemberControllerTest {
 		@Override
 		public boolean existsLoginId(String loginId) {
 			return "hyunji01".equals(loginId);
+		}
+
+		@Override
+		public Member update(long memberId, String memberName, String email, String currentPassword, String newPassword) {
+			if (!"test1234".equals(currentPassword)) {
+				throw new ApiException(ErrorCode.WRONG_PASSWORD);
+			}
+			Member member = new Member("hyunji01", "새해시", memberName, email);
+			member.setMemberId(memberId);
+			return member;
+		}
+
+		@Override
+		public Member findMember(long memberId) {
+			Member member = new Member("hyunji01", "해시값", "현지", "hyunji01@test.com");
+			member.setMemberId(memberId);
+			return member;
 		}
 	}
 
@@ -99,6 +119,54 @@ public class MemberControllerTest {
 		mockMvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isNoContent());
 
 		mockMvc.perform(get("/api/members/me").session(session)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	public void 내_정보는_이메일을_주고_비밀번호_해시는_안_준다() throws Exception {
+		String json = mockMvc.perform(get("/api/members/me/profile").session(loggedInSession()))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+
+		JsonNode body = objectMapper.readTree(json);
+		assertEquals("hyunji01", body.get("loginId").asText());
+		assertEquals("hyunji01@test.com", body.get("email").asText());
+		assertFalse(body.has("passwordHash"));
+	}
+
+	@Test
+	public void 로그인_안_했으면_내_정보도_401() throws Exception {
+		mockMvc.perform(get("/api/members/me/profile")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	public void 내_정보를_수정하면_바뀐_정보를_돌려준다() throws Exception {
+		String json = updateMyInfo("test1234", loggedInSession()).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+
+		JsonNode body = objectMapper.readTree(json);
+		assertEquals("새이름", body.get("memberName").asText());
+		assertEquals("new@test.com", body.get("email").asText());
+		assertFalse(body.has("passwordHash"));
+	}
+
+	@Test
+	public void 현재_비밀번호가_틀리면_400_WRONG_PASSWORD() throws Exception {
+		String json = updateMyInfo("wrong999", loggedInSession()).andExpect(status().isBadRequest())
+				.andReturn().getResponse().getContentAsString();
+
+		assertEquals("WRONG_PASSWORD", objectMapper.readTree(json).get("code").asText());
+	}
+
+	@Test
+	public void 로그인_안_했으면_수정도_401() throws Exception {
+		updateMyInfo("test1234", null).andExpect(status().isUnauthorized());
+	}
+
+	private ResultActions updateMyInfo(String currentPassword, MockHttpSession session) throws Exception {
+		String json = objectMapper.writeValueAsString(Map.of("memberName", "새이름", "email", "new@test.com",
+				"currentPassword", currentPassword));
+		var request = put("/api/members/me/profile").contentType(MediaType.APPLICATION_JSON).content(json);
+		return mockMvc.perform(session == null ? request : request.session(session));
 	}
 
 	@Test

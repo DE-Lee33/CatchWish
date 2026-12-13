@@ -14,6 +14,7 @@ import common.error.ErrorCode;
 import model.dao.JDBCUtil;
 import model.dao.WishlistDAO;
 import model.dto.WishlistResponseDTO;
+import model.dto.WishlistSectorOption;
 
 @Service
 public class WishlistManager {
@@ -70,6 +71,14 @@ public class WishlistManager {
         return wishlistDAO.selectWishlistByMemberId(memberId);
     }
 
+    /** 위시 등록 폼의 구역 선택지. 승인된 공연만 있고, 없거나 미승인이면 빈 목록 */
+    public List<WishlistSectorOption> findSectorOptions(Long performanceId) throws Exception {
+        if (performanceId == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "공연을 선택해주세요.");
+        }
+        return wishlistDAO.selectSectorOptions(performanceId);
+    }
+    
     /** 본인 항목만 삭제된다. 없는 항목과 남의 항목은 구분하지 않고 NOT_FOUND */
     public void remove(Long wishlistId, Long memberId) throws Exception {
         if (wishlistDAO.deleteWishlist(wishlistId, memberId) == 0) {

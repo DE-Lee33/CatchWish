@@ -10,6 +10,8 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import scheduler.BookingOpenNotificationScheduler;
+
 import common.error.ApiException;
 import common.error.ErrorCode;
 import model.dao.JDBCUtil;
@@ -17,6 +19,7 @@ import model.dao.PerformanceDAO;
 import model.domain.Performance;
 import model.domain.SeatGrade;
 import model.domain.VenueRentalProof;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
 import model.dto.PerformanceRegisterRequest.GradeInput;
@@ -32,11 +35,17 @@ public class PerformanceManager {
     private final PerformanceDAO performanceDAO;
     private final SeatManager seatManager;
     private final FileStorage fileStorage;
+    private final BookingOpenNotificationScheduler bookingOpenNotificationScheduler;
 
-    public PerformanceManager(PerformanceDAO performanceDAO, SeatManager seatManager, FileStorage fileStorage) {
+    public PerformanceManager(
+            PerformanceDAO performanceDAO, 
+            SeatManager seatManager, 
+            FileStorage fileStorage,
+            BookingOpenNotificationScheduler bookingOpenNotificationScheduler) {
         this.performanceDAO = performanceDAO;
         this.seatManager = seatManager;
         this.fileStorage = fileStorage;
+        this.bookingOpenNotificationScheduler = bookingOpenNotificationScheduler;
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
@@ -63,6 +72,11 @@ public class PerformanceManager {
         if (page < 1) {
             throw new ApiException(ErrorCode.BAD_REQUEST);
         }
+    }
+
+    // M8 내가 등록한 공연. 심사 상태와 상관없이 전부, 최근 등록 순 + 공연별 전체 좌석 수·잔여석 수
+    public List<MyPerformanceSummary> findMyPerformances(long registrantId) throws Exception {
+        return performanceDAO.findMyList(registrantId);
     }
 
     // viewerId는 로그인 안 했으면 null
@@ -95,7 +109,7 @@ public class PerformanceManager {
                 p.setPosterUrl(posterFile.getWebPath());
             }
 
-            // 2. 공연 (심사중 P)
+            // 2. 공연 (심사중 P) -> TEMP: 즉시 승인(A)
             p.setRegistrantId(registrantId);
             p.setVenueTemplateId(req.getVenueTemplateId());
             p.setPerformanceName(req.getPerformanceName());
@@ -138,6 +152,10 @@ public class PerformanceManager {
             performanceDAO.createRentalProof(jdbcUtil, vp);
 
             jdbcUtil.commit();
+            
+            // 공연 정보가 DB에 확정된 뒤 저장된 오픈 시각에 알림 발송을 예약한다.
+            bookingOpenNotificationScheduler.reschedule(perfId);
+            
             return perfId;
         } catch (Exception e) {
             // 순서 중요: Oracle은 commit 없이 close하면 자동 커밋하므로 rollback이 먼저

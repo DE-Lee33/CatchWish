@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import common.auth.LoginMember;
 import common.auth.LoginSession;
@@ -21,6 +22,7 @@ import model.dto.WishlistRequest;
 import model.dto.WishlistResponseDTO;
 import model.manager.WishlistManager;
 import model.dto.WishlistOrderRequest;
+import model.dto.WishlistSectorOption;
 
 @RestController
 @RequestMapping("/api/wishlist")
@@ -45,6 +47,14 @@ public class WishlistController {
         return wishlistManager.findWishlistList(member.memberId());
     }
 
+    // 위시 등록 폼의 구역 드롭다운용. 좌석 조회(M24)는 대기열 입장 권한이 필요해서 상세 화면에서는 쓸 수 없다
+    @GetMapping("/sectors")
+    public List<WishlistSectorOption> sectors(@RequestParam Long performanceId, HttpServletRequest request)
+            throws Exception {
+        LoginSession.require(request);
+        return wishlistManager.findSectorOptions(performanceId);
+    }
+    
     @DeleteMapping("/{wishlistId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long wishlistId, HttpServletRequest request) throws Exception {

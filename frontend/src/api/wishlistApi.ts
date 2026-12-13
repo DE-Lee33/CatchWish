@@ -20,6 +20,19 @@ export async function fetchWishlist(): Promise<WishlistItem[]> {
   return response.data
 }
 
+// 서버 WishlistSectorOption. 위시 등록 폼의 구역 드롭다운용
+export type WishlistSectorOption = {
+  sectorId: number
+  sectorName: string
+  gradeName: string
+}
+
+// 로그인 필요. 승인된 공연의 구역만 오고, 없거나 미승인 공연이면 빈 배열
+export async function fetchWishlistSectors(performanceId: number): Promise<WishlistSectorOption[]> {
+  const response = await client.get<WishlistSectorOption[]>('/wishlist/sectors', { params: { performanceId } })
+  return response.data
+}
+
 export async function addWishlist(
   performanceId: number,
   sectorId: number | null,

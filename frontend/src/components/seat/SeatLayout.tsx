@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Seat } from '../../api/seats.ts'
 
-// Canvas로 바꿀 때 이 컴포넌트만 교체한다. 페이지는 이 props 세 개로만 좌석 맵과 대화한다 (DECISIONS "렌더링 방식과 시점")
+// Canvas로 바꿀 때 이 컴포넌트만 교체한다. 페이지는 이 props로만 좌석 맵과 대화한다 (DECISIONS "렌더링 방식과 시점")
 // 확대·축소도 좌석 맵 안의 일이라 여기서만 다루고 props는 늘리지 않는다
 type SeatLayoutProps = {
   seatList: Seat[]
   selectedSeatIds: ReadonlySet<number>
   onSelect: (seatId: number) => void
+  // M33 내 위시 구역. 이 구역의 예매 가능 좌석에만 테두리를 겹쳐 그린다
+  wishSectorIds: ReadonlySet<number>
 }
 
 // 좌석 한 칸 크기(px) 범위. 4px보다 작으면 누를 수 없고, 32px보다 크면 소규모 공연장도 한 화면에 안 들어온다
@@ -24,7 +26,14 @@ const COLUMN_LABEL_HEIGHT = 16
 const ROW_LABEL_SPACE = 12
 const COLUMN_LABEL_SPACE = 20
 
-const SEAT_COLOR = { selected: '#3b6ef5', available: '#4caf50', unavailable: '#ccc' } as const
+// 색 값은 index.css(--seat-*)에 둔다. Canvas로 바꾸면 fillStyle이 var()를 못 읽으니 getComputedStyle로 꺼내 쓴다
+const SEAT_COLOR = {
+  selected: 'var(--seat-selected)',
+  available: 'var(--seat-available)',
+  unavailable: 'var(--seat-unavailable)',
+  wish: 'var(--seat-wish)',
+  border: 'var(--seat-border)',
+} as const
 
 function clampSeatSize(size: number): number {
   return Math.min(MAX_SEAT_SIZE, Math.max(MIN_SEAT_SIZE, Math.floor(size)))
@@ -53,7 +62,7 @@ function rowPosition(rowNum: string): number {
 
 // 편집기가 배치도 전체에서 (행, 열)이 겹치지 않게 저장하므로, 그 좌표를 그대로 격자 칸으로 쓴다
 // 격자 첫 행은 열 번호, 첫 열은 행 이름 자리라 좌석은 한 칸씩 밀어서 놓는다
-function SeatLayout({ seatList, selectedSeatIds, onSelect }: SeatLayoutProps) {
+function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: SeatLayoutProps) {
   const rowNums = [...new Set(seatList.map((seat) => seat.rowNum))]
   const columnNums = [...new Set(seatList.map((seat) => seat.columnNum))]
 
@@ -107,9 +116,15 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect }: SeatLayoutProps) {
         <span style={{ color: SEAT_COLOR.available }}>■</span> 예매 가능{' '}
         <span style={{ color: SEAT_COLOR.selected }}>■</span> 선택{' '}
         <span style={{ color: SEAT_COLOR.unavailable }}>■</span> 예매 불가
+        {wishSectorIds.size > 0 && (
+          <>
+            {' '}
+            <span style={{ color: SEAT_COLOR.wish }}>□</span> 내 위시 구역 (예매 가능)
+          </>
+        )}
       </p>
       {/* 무대는 항상 첫 행 위쪽 (#45 리뷰에서 정함) */}
-      <p style={{ textAlign: 'center' }}>무대</p>
+      <p className="seat-stage">무대</p>
       {/* 확대해서 화면보다 커지면 이 영역 안에서만 스크롤된다 */}
       <div ref={containerRef} style={{ overflow: 'auto', maxHeight: `${MAP_HEIGHT_RATIO * 100}vh` }}>
         <div
@@ -139,12 +154,15 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect }: SeatLayoutProps) {
           {seatList.map((seat) => {
             const available = seat.seatStatus === 'A'
             const selected = selectedSeatIds.has(seat.seatId)
+            // 칸이 작으면 테두리가 칸을 거의 덮어 상태 색이 안 보인다. 이미 나간 좌석은 위시여도 의미가 없으니 테두리를 빼서 회색으로 구분되게 한다
+            const wished = available && wishSectorIds.has(seat.sectorId)
             return (
               <button
                 key={seat.seatId}
                 type="button"
+                className="seat"
                 title={seat.seatNumber}
-                aria-label={`${seat.seatNumber} ${available ? '예매 가능' : '예매 불가'}`}
+                aria-label={`${seat.seatNumber} ${available ? '예매 가능' : '예매 불가'}${wished ? ' 위시 구역' : ''}`}
                 aria-pressed={selected}
                 disabled={!available}
                 onClick={() => onSelect(seat.seatId)}
@@ -153,7 +171,10 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect }: SeatLayoutProps) {
                   gridColumn: seat.columnNum + 1,
                   padding: 0,
                   // 브라우저 기본 버튼 테두리(2px)는 작은 칸을 다 덮어서 1px로 줄인다
-                  border: '1px solid #888',
+                  border: `1px solid ${SEAT_COLOR.border}`,
+                  // 테두리 굵기를 바꾸면 칸 크기가 달라지므로 안쪽으로 그리는 outline을 쓴다
+                  outline: wished ? `2px solid ${SEAT_COLOR.wish}` : undefined,
+                  outlineOffset: -2,
                   background: selected
                     ? SEAT_COLOR.selected
                     : available

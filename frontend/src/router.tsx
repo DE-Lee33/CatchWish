@@ -1,13 +1,13 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import RootLayout from './components/layout/RootLayout.tsx'
 import BookingHistoryList from './components/mypage/BookingHistoryList.tsx'
+import MyInfoView from './components/mypage/MyInfoView.tsx'
 import MyPerformanceList from './components/mypage/MyPerformanceList.tsx'
 import WishlistList from './components/mypage/WishlistList.tsx'
 import AdminReviewPage from './pages/AdminReviewPage.tsx'
 import BookingCompletePage from './pages/BookingCompletePage.tsx'
 import BookingDetailPage from './pages/BookingDetailPage.tsx'
 import LoginPage from './pages/LoginPage.tsx'
-import MyInfoPage from './pages/MyInfoPage.tsx'
 import MyPage from './pages/MyPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import PaymentPage from './pages/PaymentPage.tsx'
@@ -29,7 +29,6 @@ export const router = createBrowserRouter([
       { path: '/search', element: <SearchResultPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/signup', element: <SignupPage /> },
-      { path: '/me', element: <MyInfoPage /> },
       {
         path: '/mypage',
         element: <MyPage />,
@@ -38,6 +37,7 @@ export const router = createBrowserRouter([
           { path: 'bookings', element: <BookingHistoryList /> },
           { path: 'performances', element: <MyPerformanceList /> },
           { path: 'wishlist', element: <WishlistList /> },
+          { path: 'info', element: <MyInfoView /> },
         ],
       },
       { path: '/performances/new', element: <PerformanceRegisterPage /> },
