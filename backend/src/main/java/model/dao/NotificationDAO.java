@@ -352,12 +352,20 @@ public class NotificationDAO {
 
     // 오픈 시각보다 먼저 찜한 회원에게만 알림을 저장한다.
     public int insertBookingOpenNotifications(
-            JDBCUtil jdbcUtil, long performanceId, Timestamp scheduledOpenAt)
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt)
             throws Exception {
+        
+        return insertOpenNotifications(jdbcUtil, performanceId, openAt, "BOOKING_OPEN");
+    }
+    
+    public int insertOpenNotifications(
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt,
+            String notificationType) throws Exception {
+            
         String sql = "INSERT INTO NOTIFICATION "
                 + "(NOTIFICATION_ID, NOTIFICATION_TYPE, SEND_STATUS, CREATED_AT, SEND_AT, "
                 + "MEMBER_ID, IS_READ, WISHLIST_ID) "
-                + "SELECT SEQ_NOTIFICATION.NEXTVAL, 'BOOKING_OPEN', ?, SYSDATE, SYSDATE, "
+                + "SELECT SEQ_NOTIFICATION.NEXTVAL, ?, ?, SYSDATE, SYSDATE, "
                 + "target.MEMBER_ID, 'N', target.WISHLIST_ID "
                 + "FROM ( "
                 + "    SELECT w.MEMBER_ID, MIN(w.WISHLIST_ID) AS WISHLIST_ID "
@@ -369,7 +377,7 @@ public class NotificationDAO {
                 + "WHERE NOT EXISTS ( "
                 + "    SELECT 1 FROM NOTIFICATION n "
                 + "    JOIN WISHLIST sent ON sent.WISHLIST_ID = n.WISHLIST_ID "
-                + "    WHERE n.NOTIFICATION_TYPE = 'BOOKING_OPEN' "
+                + "    WHERE n.NOTIFICATION_TYPE = ? "
                 + "    AND n.MEMBER_ID = target.MEMBER_ID "
                 + "    AND sent.PERFORMANCE_ID = ? "
                 + "    AND n.SEND_AT >= ? "
@@ -377,14 +385,16 @@ public class NotificationDAO {
 
         // 현재 오픈 시각부터 발송한 이력이 있으면 같은 회원에게 다시 저장하지 않는다.
         // 오픈 시각이 미래로 옮겨졌다면 그 이전 발송 이력은 새 발송을 막지 않는다.
-        jdbcUtil.setSqlAndParameters(jdbcUtil == null ? "" : sql, new Object[] {
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
+                notificationType,
                 SendStatus.SENT.getCode(),
                 performanceId,
-                scheduledOpenAt,
+                openAt,
+                notificationType,
                 performanceId,
-                scheduledOpenAt
+                openAt
         });
-
+        
         return jdbcUtil.executeUpdate();
     }
     
@@ -434,5 +444,68 @@ public class NotificationDAO {
         } finally {
             jdbcUtil.close();
         }
+    }
+    
+    // 공연의 첫 선예매 시작 시각을 조회한다.
+    // 선예매 설정이 없거나 첫 선예매가 이미 시작됐으면 null을 반환한다.
+    public Timestamp findFuturePresaleOpenTime(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        String sql = """
+             SELECT MIN(START_AT) AS OPEN_AT
+             FROM PRESALE_CODE
+             WHERE PERFORMANCE_ID = ?
+             HAVING MIN(START_AT) > SYSDATE
+             """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId });
+
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            return rs.next() ? rs.getTimestamp("OPEN_AT") : null;
+        }
+    }
+    
+    public boolean lockPresaleOpenPerformance(
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt) throws Exception {
+        String sql = """
+                SELECT p.PERFORMANCE_ID
+                FROM PERFORMANCE p
+                WHERE p.PERFORMANCE_ID = ?
+                  AND p.APPROVAL_STATUS = 'A'
+                  AND p.BOOKING_OPEN_AT > SYSDATE
+                  AND ? = (
+                      SELECT MIN(pc.START_AT)
+                      FROM PRESALE_CODE pc
+                      WHERE pc.PERFORMANCE_ID = p.PERFORMANCE_ID
+                  )
+                FOR UPDATE OF p.PERFORMANCE_ID
+                """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId, openAt });
+
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            return rs.next();
+        }
+    }
+    
+    // 공연별 첫 선예매 시작 시각 중 아직 지나지 않은 것만 조회한다.
+    public List<BookingOpenTime> findFuturePresaleOpenTimes(JDBCUtil jdbcUtil)
+            throws Exception {
+        String sql = """
+                SELECT PERFORMANCE_ID, MIN(START_AT) AS OPEN_AT
+                FROM PRESALE_CODE
+                GROUP BY PERFORMANCE_ID
+                HAVING MIN(START_AT) > SYSDATE
+                """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[0]);
+
+        List<BookingOpenTime> openings = new ArrayList<>();
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            while (rs.next()) {
+                openings.add(new BookingOpenTime(
+                        rs.getLong("PERFORMANCE_ID"),
+                        rs.getTimestamp("OPEN_AT")));
+            }
+        }
+        return openings;
     }
 }

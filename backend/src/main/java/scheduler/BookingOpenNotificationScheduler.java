@@ -25,8 +25,8 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
     private final ThreadPoolTaskScheduler taskScheduler = new ThreadPoolTaskScheduler();
 
     // 공연 번호별로 현재 예약된 발송 작업을 보관한다.
-    private final Map<Long, Reservation> reservations = new HashMap<>();
-
+    private final Map<ReservationKey, Reservation> reservations = new HashMap<>();
+    
     public BookingOpenNotificationScheduler(NotificationManager notificationManager) {
         this.notificationManager = notificationManager;
     }
@@ -40,62 +40,86 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
         // 서버가 꺼져 있는 동안 지난 오픈 건은 제외하고 미래 예약만 복원한다.
         try {
             for (BookingOpenTime opening : notificationManager.findFutureBookingOpenTimes()) {
-                schedule(opening.performanceId(), opening.openAt());
+                schedule(new ReservationKey(opening.performanceId(), OpenType.GENERAL),
+                        opening.openAt());            }
+        } catch (Exception e) {
+            log.error("일반예매 오픈 알림 예약 복원 실패", e);
+        }
+        
+        try {
+            for (BookingOpenTime opening : notificationManager.findFuturePresaleOpenTimes()) {
+                schedule(new ReservationKey(opening.performanceId(), OpenType.PRESALE),
+                        opening.openAt());
             }
         } catch (Exception e) {
-            log.error("예매 오픈 알림 예약 복원 실패", e);
+            log.error("선예매 오픈 알림 예약 복원 실패", e);
         }
     }
 
-    // 공연 등록이나 오픈 시각 수정 트랜잭션이 커밋된 뒤 호출한다.
+    // 공연 등록이 커밋된 뒤 일반예매와 선예매 예약을 각각 갱신한다.
     public synchronized void reschedule(long performanceId) {
         try {
-            Timestamp openAt = notificationManager.findFutureBookingOpenTime(performanceId);
-
-            // 기존 예약을 취소하고, 변경된 오픈 시각이 미래라면 새로 예약한다.
-            Reservation previous = reservations.remove(performanceId);
-            if (previous != null) {
-                previous.future().cancel(false);
-            }
-
-            if (openAt != null) {
-                schedule(performanceId, openAt);
-            }
+            replaceReservation(new ReservationKey(performanceId, OpenType.GENERAL),
+                    notificationManager.findFutureBookingOpenTime(performanceId));
         } catch (Exception e) {
-            log.error("예매 오픈 알림 예약 실패 performanceId={}", performanceId, e);
+            log.error("일반예매 알림 예약 실패 performanceId={}", performanceId, e);
+        }
+        
+        try {
+            replaceReservation(new ReservationKey(performanceId, OpenType.PRESALE),
+                    notificationManager.findFuturePresaleOpenTime(performanceId));
+        } catch (Exception e) {
+            log.error("선예매 알림 예약 실패 performanceId={}", performanceId, e);
+        }
+    }
+    
+    private void replaceReservation(ReservationKey key, Timestamp openAt) {
+        Reservation previous = reservations.remove(key);
+        if (previous != null) {
+            previous.future().cancel(false);
+        }
+
+        // 선예매 설정이 없거나 이미 오픈했다면 예약할 시각이 없다.
+        if (openAt != null) {
+            schedule(key, openAt);
         }
     }
 
     // 지정한 오픈 시각에 딱 한 번 실행할 작업을 등록한다.
     // 이 메서드는 start() 또는 reschedule()이 잠금을 잡은 상태에서 호출한다.
-    private void schedule(long performanceId, Timestamp openAt) {
+    private void schedule(ReservationKey key, Timestamp openAt) {
         Object token = new Object();
         ScheduledFuture<?> future = taskScheduler.schedule(
-                () -> publishIfCurrent(performanceId, openAt, token),
+                () -> publishIfCurrent(key, openAt, token),
                 openAt.toInstant());
 
-        reservations.put(performanceId, new Reservation(token, future));
+        reservations.put(key, new Reservation(token, future));
     }
 
-    private void publishIfCurrent(long performanceId, Timestamp openAt, Object token) {
+    private void publishIfCurrent(ReservationKey key, Timestamp openAt, Object token) {
         synchronized (this) {
-            Reservation current = reservations.get(performanceId);
+            Reservation current = reservations.get(key);
 
             // 취소되었거나 새 오픈 시각으로 교체된 예약이면 실행을 끝낸다.
             if (current == null || current.token() != token) {
                 return;
             }
 
-            reservations.remove(performanceId);
+            reservations.remove(key);
         }
 
-        // DB에서 승인 상태와 오픈 시각을 확인한 뒤, 오픈 전에 찜한 회원에게 저장한다.
         try {
-            notificationManager.publishBookingOpenNotifications(performanceId, openAt);
+            if (key.type() == OpenType.PRESALE) {
+                notificationManager.publishPresaleOpenNotifications(
+                        key.performanceId(), openAt);
+            } else {
+                notificationManager.publishBookingOpenNotifications(
+                        key.performanceId(), openAt);
+            }
         } catch (Exception e) {
-            log.error("예매 오픈 알림 발송 실패 performanceId={}", performanceId, e);
-        }
-    }
+            log.error("오픈 알림 발송 실패 performanceId={}, type={}",
+                    key.performanceId(), key.type(), e);
+        }    }
 
     @Override
     public synchronized void destroy() {
@@ -104,5 +128,7 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
         taskScheduler.shutdown();
     }
 
+    private enum OpenType { GENERAL, PRESALE }
+    private record ReservationKey(long performanceId, OpenType type) {}
     private record Reservation(Object token, ScheduledFuture<?> future) {}
 }

@@ -300,6 +300,7 @@
 로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
 - 요청: 없음
 - 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
+	- `notificationType`: `BOOKING_OPEN`(일반예매 오픈), `PRESALE_OPEN`(선예매 오픈), `CANCEL`(취소표 재오픈)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 
 ---
