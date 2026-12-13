@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toApiError } from '../../api/client.ts'
 import { reorderWishlist, type WishlistItem } from '../../api/wishlistApi.ts'
 import WishlistDeleteButton from './WishlistDeleteButton.tsx'
+import WishlistEditForm from './WishlistEditForm.tsx'
 
 type WishlistSortableListProps = {
   items: WishlistItem[]
@@ -12,6 +13,9 @@ type WishlistSortableListProps = {
 function WishlistSortableList({ items, onChanged, onError }: WishlistSortableListProps) {
   const [busy, setBusy] = useState(false)
 
+  // 수정 폼이 열려 있는 위시. 한 번에 하나만 연다
+  const [editingId, setEditingId] = useState<number | null>(null)
+  
   // 드래그 라이브러리를 새로 넣지 않고 위·아래 버튼으로 순서를 바꾼다.
   // 바뀐 순서의 ID 목록을 서버에 한 번만 보내고, 서버가 한 트랜잭션으로 우선순위를 다시 매긴다.
   async function move(index: number, delta: -1 | 1) {
@@ -46,12 +50,26 @@ function WishlistSortableList({ items, onChanged, onError }: WishlistSortableLis
           <button type="button" onClick={() => move(index, 1)} disabled={busy || index === items.length - 1}>
             아래로
           </button>
+          <button type="button" onClick={() => setEditingId(item.wishlist.wishlistId)} disabled={busy}>
+            수정
+          </button>
           <WishlistDeleteButton
             wishlistId={item.wishlist.wishlistId}
             disabled={busy}
             onDeleted={onChanged}
             onError={onError}
           />
+          
+          {editingId === item.wishlist.wishlistId && (
+            <WishlistEditForm
+              item={item}
+              onSaved={() => {
+                setEditingId(null)
+                onChanged()
+              }}
+              onCancel={() => setEditingId(null)}
+            />
+          )}
         </li>
       ))}
     </ol>
