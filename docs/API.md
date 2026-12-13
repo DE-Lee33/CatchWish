@@ -59,6 +59,7 @@
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
+| M34 | PUT | `/api/wishlist/{id}` | 위시리스트 수정 (구역 변경) | 로그인 | 다은 |
 
 ---
 
@@ -184,6 +185,13 @@
 - 요청: `{ "wishlistIds": number[] }` 필수 · 내 위시리스트 ID 전체, 중복 불가
 - 성공: `200` 변경 후 [WishlistItem](#wishlistitem) 배열
 - 오류: `400 BAD_REQUEST` 빈 목록·중복 ID · `404 NOT_FOUND` 항목 없음 · `409 CONFLICT` 보낸 ID 목록이 현재 내 위시리스트와 다름(새로고침 필요)
+
+### `PUT /api/wishlist/{id}` 위시리스트 수정
+위시의 구역을 바꿉니다. 공연은 바꿀 수 없고(다른 공연이면 삭제 후 새로 등록), 우선순위는 바꾸지 않습니다(우선순위 변경 API 사용). 같은 구역으로 보내면 아무것도 바꾸지 않고 현재 목록을 돌려줍니다.
+- 경로·쿼리: `id` number 필수 (위시리스트 ID)
+- 요청: `{ "sectorId": number | null }` · `null`이거나 생략하면 공연 전체로 바꿈 (`filterConditions`는 아직 없음)
+- 성공: `200` 변경 후 [WishlistItem](#wishlistitem) 배열
+- 오류: `404 NOT_FOUND` 없는 항목·본인 항목 아님(구분하지 않음), 또는 이 공연의 구역이 아님 · `409 CONFLICT` 같은 공연·구역 위시가 이미 있음(동시 요청 포함)
 
 ## PerformanceController
 
