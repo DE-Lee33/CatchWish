@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import type { SeatMapLayout, SeatPlacement, SectorShape } from '../src/components/seatmap/seatMapTypes.ts'
 import { computeSeatPositions } from '../src/components/seatmap/seatPosition.ts'
+import { generateSeatStatus, generateStadiumLayout } from '../src/components/seatmap/stadiumGenerator.ts'
 
 // Float32Array라 소수점 아래 오차가 생긴다
 const TOLERANCE = 1e-4
@@ -78,5 +79,53 @@ function assertClose(actual: number, expected: number, message: string) {
 
 // 5. 배치에 없는 구역의 좌석은 조용히 넘어가지 않고 오류
 assert.throws(() => computeSeatPositions({ sectors: [], seats: rectangleSeats(9, 1, 1, 1, 1) }))
+
+// 모든 좌석 쌍 중 가장 가까운 거리. 칸 크기 1 격자에 넣고 이웃 칸끼리만 비교한다 (1보다 가까운 두 점은 이웃 칸에 있다)
+function minSeatDistance(positions: Float32Array): number {
+  const cells = new Map<string, number[]>()
+  let minDistance = Infinity
+  for (let i = 0; i < positions.length / 2; i++) {
+    const [x, y] = point(positions, i)
+    const cellX = Math.floor(x)
+    const cellY = Math.floor(y)
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const j of cells.get(`${cellX + dx},${cellY + dy}`) ?? []) {
+          const [otherX, otherY] = point(positions, j)
+          minDistance = Math.min(minDistance, Math.hypot(otherX - x, otherY - y))
+        }
+      }
+    }
+    const key = `${cellX},${cellY}`
+    const cell = cells.get(key)
+    if (cell) cell.push(i)
+    else cells.set(key, [i])
+  }
+  return minDistance
+}
+
+// 6. 경기장 생성기: 목표 좌석 수 정확, 좌석 ID 안 겹침, DB 한도(행 26·열 50), 어떤 두 좌석도 겹치지 않음(구역·층 사이 포함)
+for (const seatCount of [10_000, 66_704, 100_000]) {
+  const layout = generateStadiumLayout(seatCount)
+  assert.equal(layout.seats.length, seatCount, '좌석 수')
+  assert.equal(new Set(layout.seats.map((seat) => seat.seatId)).size, seatCount, '좌석 ID 중복')
+  assert.ok(layout.seats.every((seat) => seat.row >= 1 && seat.row <= 26 && seat.column >= 1 && seat.column <= 50), 'DB 행·열 한도')
+  const minDistance = minSeatDistance(computeSeatPositions(layout))
+  assert.ok(minDistance > 0.99, `${seatCount}석 좌석 겹침: 최소 거리 ${minDistance}`)
+  const lastSeat = layout.seats[layout.seats.length - 1]
+  const tiers = new Set(layout.sectors.map((sector) => sector.sectorName.split(' ')[0])).size
+  console.log(`${seatCount}석: ${tiers}개 층, 구역 ${layout.sectors.length}개, 마지막 좌석 ${lastSeat.row}행, 최소 간격 ${minDistance.toFixed(3)}`)
+}
+
+// 7. 같은 입력이면 같은 결과, 시드가 다르면 다른 상태, 예매 비율은 요청값 근처
+{
+  const layout = generateStadiumLayout(66_704)
+  assert.deepEqual(generateStadiumLayout(66_704), layout, '같은 좌석 수 → 같은 배치')
+  const statuses = generateSeatStatus(layout, 0.3, 42)
+  assert.deepEqual(generateSeatStatus(layout, 0.3, 42), statuses, '같은 시드 → 같은 상태')
+  assert.notDeepEqual(generateSeatStatus(layout, 0.3, 43), statuses, '다른 시드 → 다른 상태')
+  const bookedRatio = [...statuses.values()].filter((status) => status === 'B').length / statuses.size
+  assert.ok(Math.abs(bookedRatio - 0.3) < 0.01, `예매 비율 ${bookedRatio}`)
+}
 
 console.log('seatMap check OK')
