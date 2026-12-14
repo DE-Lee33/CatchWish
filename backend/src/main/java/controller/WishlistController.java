@@ -23,6 +23,7 @@ import model.dto.WishlistResponseDTO;
 import model.manager.WishlistManager;
 import model.dto.WishlistOrderRequest;
 import model.dto.WishlistSectorOption;
+import model.dto.WishlistUpdateRequest;
 
 @RestController
 @RequestMapping("/api/wishlist")
@@ -74,5 +75,12 @@ public class WishlistController {
             throws Exception {
         LoginMember member = LoginSession.require(request);
         return wishlistManager.reorder(member.memberId(), body.wishlistIds());
+    }
+    
+    @PutMapping("/{wishlistId}") //바뀐 위시 목록 전체 리턴
+    public List<WishlistResponseDTO> update(@PathVariable Long wishlistId,
+            @RequestBody WishlistUpdateRequest body, HttpServletRequest request) throws Exception {
+        LoginMember member = LoginSession.require(request);
+        return wishlistManager.update(wishlistId, member.memberId(), body.sectorId());
     }
 }
