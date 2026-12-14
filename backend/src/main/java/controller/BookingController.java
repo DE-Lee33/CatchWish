@@ -3,6 +3,7 @@ package controller;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +17,7 @@ import common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import model.dto.BookingHoldResponse;
 import model.dto.BookingResponse;
+import model.dto.CancelRequest;
 import model.dto.HoldRequest;
 import model.manager.BookingManager;
 
@@ -33,6 +35,21 @@ public class BookingController {
     public List<BookingResponse> myBookings(HttpServletRequest request) {
         LoginMember me = LoginSession.require(request);          // 비로그인이면 401
         return bookingManager.findMyBookings(me.memberId());
+    }
+
+    // M16 예매 상세 (좌석 포함). 내 예매만 볼 수 있다
+    @GetMapping("/{bookingId}")
+    public BookingResponse detail(@PathVariable Long bookingId, HttpServletRequest request) {
+        LoginMember me = LoginSession.require(request);          // 비로그인이면 401
+        return bookingManager.findBooking(me.memberId(), bookingId);
+    }
+
+    // M17 예매 취소. 기록은 남기고 상태만 바꾸므로 DELETE가 아니라 POST .../cancel
+    @PostMapping("/{bookingId}/cancel")
+    public BookingResponse cancel(@PathVariable Long bookingId, @RequestBody CancelRequest req,
+                                  HttpServletRequest request) {
+        LoginMember me = LoginSession.require(request);          // 비로그인이면 401
+        return bookingManager.cancel(me.memberId(), bookingId, req.refundAccount());
     }
 
     @PostMapping("/hold")

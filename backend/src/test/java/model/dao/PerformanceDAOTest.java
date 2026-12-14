@@ -156,34 +156,67 @@ public class PerformanceDAOTest {
 
 	@Test
 	public void findMyListAndUpdate() throws Exception {
-		Performance p = newPerformance();
-		performanceId = performanceDAO.create(p);
+	    Performance p = newPerformance();
+	    performanceId = performanceDAO.create(p);
 
-		// 좌석을 아직 안 만들었으므로 전체·잔여 모두 0
-		List<MyPerformanceSummary> mine = performanceDAO.findMyList(registrantId);
-		assertEquals(1, mine.size());
-		assertEquals(performanceId, mine.get(0).getPerformance().getPerformanceId());
-		assertEquals(0, mine.get(0).getTotalSeats());
-		assertEquals(0, mine.get(0).getAvailableSeats());
+	    // 좌석을 아직 안 만들었으므로 전체·잔여 모두 0
+	    List<MyPerformanceSummary> mine = performanceDAO.findMyList(registrantId);
+	    assertEquals(1, mine.size());
+	    assertEquals(performanceId, mine.get(0).getPerformance().getPerformanceId());
+	    assertEquals(0, mine.get(0).getTotalSeats());
+	    assertEquals(0, mine.get(0).getAvailableSeats());
 
-		// 공연 정보 수정
-		p.setPerformanceName(uniqueName + "_수정");
-		p.setRunningTime(150);
-		p.setApprovalStatus(ApprovalStatus.PENDING);
-		assertEquals(1, performanceDAO.update(p));
-		Performance updated = performanceDAO.findById(performanceId);
-		assertEquals(uniqueName + "_수정", updated.getPerformanceName());
-		assertEquals(150, updated.getRunningTime());
+	    // 공연 정보 수정: 심사 상태는 DB에 저장된 값을 그대로 넘긴다 (TEMP 즉시 승인이어도 안 깨진다)
+	    ApprovalStatus current = performanceDAO.findById(performanceId).getApprovalStatus();
+	    p.setPerformanceName(uniqueName + "_수정");
+	    p.setRunningTime(150);
+	    p.setApprovalStatus(current);
+	    assertEquals(1, performanceDAO.update(p, current));
+	    Performance updated = performanceDAO.findById(performanceId);
+	    assertEquals(uniqueName + "_수정", updated.getPerformanceName());
+	    assertEquals(150, updated.getRunningTime());
 
-		// 등급 수정
-		SeatGrade grade = new SeatGrade(performanceId, "S", 90000);
-		performanceDAO.createGrade(grade);
-		grade.setPrice(95000);
-		assertEquals(1, performanceDAO.updateGrade(grade));
-		assertEquals(95000, performanceDAO.findGradeList(performanceId).get(0).getPrice());
+	    // 등급 수정
+	    SeatGrade grade = new SeatGrade(performanceId, "S", 90000);
+	    performanceDAO.createGrade(grade);
+	    grade.setPrice(95000);
+	    assertEquals(1, performanceDAO.updateGrade(grade));
+	    assertEquals(95000, performanceDAO.findGradeList(performanceId).get(0).getPrice());
 
-		// 예매 내역 없음
-		assertFalse(performanceDAO.hasBookings(performanceId));
+	    // 예매 내역 없음
+	    assertFalse(performanceDAO.hasBookings(performanceId));
+	}
+
+	// 수정 화면을 연 뒤 심사 상태가 바뀌었으면(관리자가 먼저 처리) 0행이어야 하고 덮어쓰면 안 된다
+	@Test
+	public void updateFailsWhenStatusChanged() throws Exception {
+	    Performance p = newPerformance();
+	    performanceId = performanceDAO.create(p);
+
+	    ApprovalStatus current = performanceDAO.findById(performanceId).getApprovalStatus();
+	    ApprovalStatus other = current == ApprovalStatus.REJECTED ? ApprovalStatus.PENDING : ApprovalStatus.REJECTED;
+
+	    p.setPerformanceName(uniqueName + "_충돌");
+	    p.setApprovalStatus(current);
+	    assertEquals(0, performanceDAO.update(p, other));
+	    assertEquals(uniqueName, performanceDAO.findById(performanceId).getPerformanceName());
+	}
+
+	// 반려 → 수정 → 재심사(P): 상태가 P로 바뀌고 반려 사유가 지워진다
+	@Test
+	public void updateRejectedBecomesPending() throws Exception {
+	    Performance p = newPerformance();
+	    performanceId = performanceDAO.create(p);
+	    executeSql("UPDATE PERFORMANCE SET APPROVAL_STATUS = 'R', REJECT_REASON = '사유' WHERE PERFORMANCE_ID = ?",
+	            performanceId);
+
+	    p.setApprovalStatus(ApprovalStatus.PENDING);
+	    p.setRejectReason(null);
+	    assertEquals(1, performanceDAO.update(p, ApprovalStatus.REJECTED));
+
+	    Performance after = performanceDAO.findById(performanceId);
+	    assertEquals(ApprovalStatus.PENDING, after.getApprovalStatus());
+	    assertNull(after.getRejectReason());
 	}
 
 	@Test

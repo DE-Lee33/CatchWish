@@ -4,14 +4,16 @@ import java.util.List;
 import java.sql.SQLException;
 import java.util.HashSet;
 import java.util.Set;
+import java.sql.Timestamp;
 
 import model.dao.JDBCUtil;
 import model.domain.Wishlist;
-
-import org.springframework.stereotype.Service;
-
 import model.dao.NotificationDAO;
 import model.domain.Notification;
+import model.dao.NotificationDAO.BookingOpenTime;
+import model.dto.NotificationResponse;
+
+import org.springframework.stereotype.Service;
 
 @Service
 public class NotificationManager {
@@ -22,8 +24,8 @@ public class NotificationManager {
     }
 
     // 로그인한 회원의 알림 목록을 최신순으로 조회(M32-1)
-    public List<Notification> getNotifications(long memberId) {
-        return notificationDAO.selectNotificationByMemberId(memberId);
+    public List<NotificationResponse> getNotifications(long memberId) {
+        return notificationDAO.selectNotificationDetailsByMemberId(memberId);
     }
     
     // 취소 대기 구역에 해당하는 위시리스트에 재오픈 알림을 생성(M28)
@@ -71,5 +73,56 @@ public class NotificationManager {
                 }
             }
         }
+    }
+    
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(NotificationManager.class);
+
+    // 서버가 다시 시작될 때 복원할 미래 오픈 예약을 조회한다.
+    public List<BookingOpenTime> findFutureBookingOpenTimes() throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            return notificationDAO.findFutureBookingOpenTimes(jdbcUtil);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 등록 또는 수정된 공연 한 건의 예약 시각을 조회한다.
+    public Timestamp findFutureBookingOpenTime(long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            return notificationDAO.findFutureBookingOpenTime(jdbcUtil, performanceId);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 예약된 공연 한 건을 처리한다.
+    // 공연 행을 잠그는 작업과 알림 저장을 같은 트랜잭션으로 묶는다.
+    public void publishBookingOpenNotifications(long performanceId, Timestamp openAt)
+            throws Exception {
+        JDBCUtil tx = new JDBCUtil();
+
+        try {
+            if (notificationDAO.lockOpenBookingPerformance(tx, performanceId, openAt)) {
+                notificationDAO.insertBookingOpenNotifications(tx, performanceId, openAt);
+            }
+            tx.commit();
+        } catch (Exception e) {
+            try {
+                tx.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            throw e;
+        } finally {
+            tx.close();
+        }
+    }
+    
+    // DAO가 알림 번호와 로그인 회원 번호가 모두 일치할 때만 수정한다.
+    public void markNotificationRead(long notificationId, long memberId) {
+        notificationDAO.updateReadStatus(notificationId, memberId);
     }
 }

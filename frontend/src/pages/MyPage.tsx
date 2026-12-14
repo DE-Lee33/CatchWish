@@ -9,6 +9,7 @@ function MyPage() {
         <NavLink to="/mypage/bookings">예매 내역</NavLink>
         <NavLink to="/mypage/performances">내 공연</NavLink>
         <NavLink to="/mypage/wishlist">위시리스트</NavLink>
+        <NavLink to="/mypage/info">내 정보</NavLink>
       </nav>
       <Outlet />
     </section>
