@@ -31,15 +31,17 @@ public class SeatControllerTest {
     // 입장 권한을 통과했을 때만 불리는지 보려고 불린 공연 번호를 기억한다 (좌석 조회 규칙은 SeatManagerTest에서 확인)
     static class StubSeatManager extends SeatManager {
         Long requestedPerformanceId;
+        Long requestedMemberId;
 
         StubSeatManager() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         @Override
-        public PerformanceSeatsResponse findSeatLayout(long performanceId) {
+        public PerformanceSeatsResponse findSeatLayout(long performanceId, long memberId) {
             requestedPerformanceId = performanceId;
-            return new PerformanceSeatsResponse(List.of(), List.of());
+            requestedMemberId = memberId;
+            return new PerformanceSeatsResponse(List.of(), List.of(), 0);
         }
     }
 
@@ -94,5 +96,7 @@ public class SeatControllerTest {
                 .andExpect(status().isOk());
 
         assertEquals(Long.valueOf(113L), seatManager.requestedPerformanceId);
+        // 내 확정 매수는 요청 파라미터가 아니라 세션의 회원 번호로 센다
+        assertEquals(Long.valueOf(42L), seatManager.requestedMemberId);
     }
 }

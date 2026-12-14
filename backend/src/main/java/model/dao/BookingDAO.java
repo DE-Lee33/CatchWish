@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import model.dto.BookingResponse;
 import model.dto.BookingResponseDTO;
 import model.dto.BookingSeatDTO;
+import model.domain.enums.ScheduleStatus;
 
 @Repository
 public class BookingDAO {
@@ -155,6 +156,59 @@ public class BookingDAO {
         ResultSet rs = jdbcUtil.executeQuery();
         rs.next();
         return Math.max(0, rs.getInt(1));
+    }
+    
+    /**
+     * M17 - 취소 기한 확인 (DB 시간 기준).
+     * 반환: 1 = 기한 지남, 0 = 기한 안, -1 = 내 예매가 아니거나 없는 예매.
+     * 기한(CANCEL_DEADLINE_AT)이 비어 있으면 지나지 않은 것으로 본다.
+     */
+    public int selectCancelDeadlineState(JDBCUtil jdbcUtil, Long bookingId, Long memberId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT CASE WHEN P.CANCEL_DEADLINE_AT < SYSDATE THEN 1 ELSE 0 END " +
+            "FROM BOOKING B JOIN PERFORMANCE P ON P.PERFORMANCE_ID = B.PERFORMANCE_ID " +
+            "WHERE B.BOOKING_ID = ? AND B.MEMBER_ID = ?",
+            new Object[] { bookingId, memberId });
+        ResultSet rs = jdbcUtil.executeQuery();
+        return rs.next() ? rs.getInt(1) : -1;
+    }
+
+    /** M18 - 재오픈 시각이 지났는데 아직 복원하지 않은(예정 P) 취소표 일정. 복원 대상 공연 번호와 함께 돌려준다 */
+    public record DueReopen(long scheduleId, long performanceId) { }
+
+    public List<DueReopen> selectDueReopens(JDBCUtil jdbcUtil) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT CANCELED_TICKET_SCHEDULE_ID, PERFORMANCE_ID FROM CANCELED_TICKET_SCHEDULE " +
+            "WHERE SCHEDULE_STATUS = ? AND OPEN_AT <= SYSDATE " +
+            "ORDER BY OPEN_AT, CANCELED_TICKET_SCHEDULE_ID",
+            new Object[] { ScheduleStatus.PLANNED.getCode() });
+        ResultSet rs = jdbcUtil.executeQuery();
+        List<DueReopen> due = new ArrayList<>();
+        while (rs.next()) due.add(new DueReopen(rs.getLong(1), rs.getLong(2)));
+        return due;
+    }
+
+    /**
+     * M18 - 일정 P → O (조건부). 1이면 내가 처리, 0이면 다른 실행이 먼저 처리했거나 상태가 바뀜.
+     * ※ CANCELED_TICKET_SCHEDULE 테이블이라 원래는 CanceledTicketScheduleDAO(지우) 몫이지만,
+     *    남의 파일을 고치지 않으려고 복원 트랜잭션에 쓰는 이 두 쿼리는 여기에 둔다.
+     */
+    public int markScheduleOpened(JDBCUtil jdbcUtil, long scheduleId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "UPDATE CANCELED_TICKET_SCHEDULE SET SCHEDULE_STATUS = ? " +
+            "WHERE CANCELED_TICKET_SCHEDULE_ID = ? AND SCHEDULE_STATUS = ? AND OPEN_AT <= SYSDATE",
+            new Object[] { ScheduleStatus.OPEN.getCode(), scheduleId, ScheduleStatus.PLANNED.getCode() });
+        return jdbcUtil.executeUpdate();
+    }
+
+    /** M18 - 공연의 취소 대기(C) 좌석을 예매 가능(A)으로 복원. 복원한 좌석 수 반환 (0도 정상) */
+    public int restoreCancelPendingSeats(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "UPDATE SEAT SET SEAT_STATUS = ? " +
+            "WHERE SEAT_STATUS = ? " +
+            "AND SECTOR_ID IN (SELECT SECTOR_ID FROM SECTOR WHERE PERFORMANCE_ID = ?)",
+            new Object[] { SeatStatus.AVAILABLE.getCode(), SeatStatus.CANCEL_PENDING.getCode(), performanceId });
+        return jdbcUtil.executeUpdate();
     }
     
     /**

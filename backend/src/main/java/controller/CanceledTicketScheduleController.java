@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.GetMapping;
 
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
@@ -18,6 +19,8 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import model.manager.CanceledTicketScheduleManager;
+import java.util.List;
+import model.dto.CanceledTicketScheduleSummary;
 
 @RestController
 public class CanceledTicketScheduleController {
@@ -51,6 +54,13 @@ public class CanceledTicketScheduleController {
         }
 
         scheduleManager.registerSchedule(performanceId, openAt, loginMemberId);
+    }
+    @LoginRequired
+    @GetMapping("/api/performances/{performanceId}/canceled-ticket-schedules")
+    public List<CanceledTicketScheduleSummary> getSchedules(
+            @PathVariable long performanceId, HttpServletRequest request) throws Exception {
+        long memberId = LoginSession.require(request).memberId();
+        return scheduleManager.getSchedules(performanceId, memberId);
     }
 
     public record RegisterScheduleRequest(String openAt) {}

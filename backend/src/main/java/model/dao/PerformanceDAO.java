@@ -175,7 +175,7 @@ public class PerformanceDAO {
             jdbcUtil.commit();
       
             p.setPerformanceId(performanceId);
-            p.setApprovalStatus(ApprovalStatus.PENDING);
+            p.setApprovalStatus(ApprovalStatus.PENDING); // TEMP: 즉시 승인 (원래 STATUS_PENDING)
       
             return performanceId;
         } catch (Exception ex) {
@@ -194,17 +194,18 @@ public class PerformanceDAO {
                 + "APPROVAL_STATUS, CREATED_AT) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, SYSDATE)";
         long performanceId = nextSequence(jdbcUtil, "SEQ_PERFORMANCE");
+        
         jdbcUtil.setSqlAndParameters(sql, new Object[] {
                 performanceId, p.getRegistrantId(), p.getVenueTemplateId(),
                 p.getPerformanceName(), p.getGenre(), p.getCastInfo(), p.getDescription(),
                 p.getPosterUrl(), p.getRunningTime(), toTimestamp(p.getShowAt()),
                 toTimestamp(p.getBookingOpenAt()), toTimestamp(p.getCancelDeadlineAt()),
                 p.getMaxTicketsPerMember(), p.getVenueName(), p.getVenueAddress(),
-                STATUS_PENDING });
+                STATUS_PENDING });                       
         jdbcUtil.executeUpdate();
 
         p.setPerformanceId(performanceId);
-        p.setApprovalStatus(ApprovalStatus.PENDING);
+        p.setApprovalStatus(ApprovalStatus.PENDING); 
         return performanceId;
     }
 
@@ -267,41 +268,90 @@ public class PerformanceDAO {
     }
 
     // ===================== M10 수정 =====================
-
+    
     /**
-     * M10 공연 정보 수정: 변경된 행 수를 반환
-     * 심사 상태(approvalStatus)는 Manager가 정해서 넘긴다 (예: 반려 공연을 수정하면 다시 P)
+     * M10 공연 정보 수정 (단독용). 템플릿(VENUE_TEMPLATE_ID)은 바꾸지 않는다.
+     * expectedStatus: 수정 화면을 연 시점의 심사 상태. 그 사이 관리자가 승인·반려했으면 0행이 반환된다
      */
-    public int update(Performance p) throws SQLException {
+    public int update(Performance p, ApprovalStatus expectedStatus) throws SQLException {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            int result = update(jdbcUtil, p, expectedStatus);
+            jdbcUtil.commit();
+            return result;
+        } catch (Exception ex) {
+            rollbackQuietly(jdbcUtil);
+            throw toSQLException("공연 수정 실패", ex);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 트랜잭션 참여용 (commit/rollback/close는 호출한 쪽에서). 0행이면 호출한 쪽에서 롤백
+    public int update(JDBCUtil jdbcUtil, Performance p, ApprovalStatus expectedStatus) throws Exception {
         String sql = "UPDATE PERFORMANCE "
-                + "SET VENUE_TEMPLATE_ID = ?, PERFORMANCE_NAME = ?, GENRE = ?, CAST_INFO = ?, DESCRIPTION = ?, "
+                + "SET PERFORMANCE_NAME = ?, GENRE = ?, CAST_INFO = ?, DESCRIPTION = ?, "
                 + "    POSTER_URL = ?, RUNNING_TIME = ?, SHOW_AT = ?, BOOKING_OPEN_AT = ?, CANCEL_DEADLINE_AT = ?, "
-                + "    MAX_TICKETS_PER_MEMBER = ?, VENUE_NAME = ?, VENUE_ADDRESS = ?, APPROVAL_STATUS = ? "
-                + "WHERE PERFORMANCE_ID = ?";
-        return executeChange(sql, new Object[] {
-                p.getVenueTemplateId(), p.getPerformanceName(), p.getGenre(), p.getCastInfo(),
-                p.getDescription(), p.getPosterUrl(), p.getRunningTime(), toTimestamp(p.getShowAt()),
+                + "    MAX_TICKETS_PER_MEMBER = ?, VENUE_NAME = ?, VENUE_ADDRESS = ?, "
+                + "    APPROVAL_STATUS = ?, REJECT_REASON = ? "
+                + "WHERE PERFORMANCE_ID = ? AND APPROVAL_STATUS = ?";
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
+                p.getPerformanceName(), p.getGenre(), p.getCastInfo(), p.getDescription(),
+                p.getPosterUrl(), p.getRunningTime(), toTimestamp(p.getShowAt()),
                 toTimestamp(p.getBookingOpenAt()), toTimestamp(p.getCancelDeadlineAt()),
-                p.getMaxTicketsPerMember(), p.getVenueName(), p.getVenueAddress(), p.getApprovalStatus().getCode(),
-                p.getPerformanceId() }, "공연 수정 실패");
+                p.getMaxTicketsPerMember(), p.getVenueName(), p.getVenueAddress(),
+                p.getApprovalStatus().getCode(), p.getRejectReason(),
+                p.getPerformanceId(), expectedStatus.getCode() });
+        return jdbcUtil.executeUpdate();
     }
 
-    /** M10 등급명·가격 수정 */
+    /** M10 등급명·가격 수정 (단독용) */
     public int updateGrade(SeatGrade grade) throws SQLException {
-        String sql = "UPDATE SEAT_GRADE SET GRADE_NAME = ?, PRICE = ? WHERE GRADE_ID = ? AND PERFORMANCE_ID = ?";
-        return executeChange(sql, new Object[] {
-                grade.getGradeName(), grade.getPrice(), grade.getGradeId(), grade.getPerformanceId() },
-                "좌석 등급 수정 실패");
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            int result = updateGrade(jdbcUtil, grade);
+            jdbcUtil.commit();
+            return result;
+        } catch (Exception ex) {
+            rollbackQuietly(jdbcUtil);
+            throw toSQLException("좌석 등급 수정 실패", ex);
+        } finally {
+            jdbcUtil.close();
+        }
     }
 
-    /** M10 대관 증빙 교체 (공연당 1개라 공연 번호로 찾는다) */
+    // 트랜잭션 참여용. 0행이면 이 공연의 등급이 아님
+    public int updateGrade(JDBCUtil jdbcUtil, SeatGrade grade) throws Exception {
+        String sql = "UPDATE SEAT_GRADE SET GRADE_NAME = ?, PRICE = ? WHERE GRADE_ID = ? AND PERFORMANCE_ID = ?";
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
+                grade.getGradeName(), grade.getPrice(), grade.getGradeId(), grade.getPerformanceId() });
+        return jdbcUtil.executeUpdate();
+    }
+
+    /** M10 대관 증빙 교체 (단독용, 공연당 1개라 공연 번호로 찾는다) */
     public int updateRentalProof(VenueRentalProof proof) throws SQLException {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            int result = updateRentalProof(jdbcUtil, proof);
+            jdbcUtil.commit();
+            return result;
+        } catch (Exception ex) {
+            rollbackQuietly(jdbcUtil);
+            throw toSQLException("대관 증빙 수정 실패", ex);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 트랜잭션 참여용
+    public int updateRentalProof(JDBCUtil jdbcUtil, VenueRentalProof proof) throws Exception {
         String sql = "UPDATE VENUE_RENTAL_PROOF "
                 + "SET FILE_PATH = ?, ORIGINAL_FILE_NAME = ?, RENTAL_START_AT = ?, RENTAL_END_AT = ?, SUBMITTED_AT = SYSDATE "
                 + "WHERE PERFORMANCE_ID = ?";
-        return executeChange(sql, new Object[] {
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
                 proof.getFilePath(), proof.getOriginalFileName(), toTimestamp(proof.getRentalStartAt()),
-                toTimestamp(proof.getRentalEndAt()), proof.getPerformanceId() }, "대관 증빙 수정 실패");
+                toTimestamp(proof.getRentalEndAt()), proof.getPerformanceId() });
+        return jdbcUtil.executeUpdate();
     }
 
     // ===================== M11 삭제 =====================

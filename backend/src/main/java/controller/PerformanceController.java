@@ -1,5 +1,6 @@
 package controller;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
@@ -7,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -17,6 +19,7 @@ import common.auth.LoginMember;
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
 import jakarta.servlet.http.HttpServletRequest;
+import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceListResponse;
 import model.dto.PerformanceRegisterRequest;
@@ -50,6 +53,14 @@ public class PerformanceController {
                 performanceManager.countSearchResults(keyword, genre));
     }
 
+    // M8 내가 등록한 공연 (마이페이지 내 공연 탭). 남의 공연을 못 보게 회원 번호는 요청이 아니라 세션에서만 꺼낸다
+    // 주소가 /{performanceId}와 같은 단계지만 Spring은 글자 그대로인 경로(mine)를 먼저 맞춘다
+    @LoginRequired
+    @GetMapping("/mine")
+    public List<MyPerformanceSummary> mine(HttpServletRequest request) throws Exception {
+        return performanceManager.findMyPerformances(LoginSession.require(request).memberId());
+    }
+
     // 로그인 없이 부르지만, 미승인 공연은 등록자 본인인지 봐야 해서 세션이 있으면 memberId를 넘긴다
     @GetMapping("/{performanceId}")
     public PerformanceDetailResponse detail(@PathVariable long performanceId, HttpServletRequest request)
@@ -69,4 +80,18 @@ public class PerformanceController {
         long id = performanceManager.registerPerformance(memberId, req, proof, poster);
         return ResponseEntity.status(201).body(Map.of("performanceId", id));
     }
+    
+     // 등록자 확인은 Manager가 한다 (남의 공연은 404). proof·poster는 바꿀 때만 보낸다
+     @LoginRequired
+     @PutMapping(value = "/{performanceId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+     public ResponseEntity<Void> update(
+             @PathVariable long performanceId,
+             @RequestPart("data") PerformanceRegisterRequest req,
+             @RequestPart(value = "proof", required = false) MultipartFile proof,
+             @RequestPart(value = "poster", required = false) MultipartFile poster,
+             HttpServletRequest request) throws Exception {
+         long memberId = LoginSession.require(request).memberId();
+         performanceManager.update(memberId, performanceId, req, proof, poster);
+         return ResponseEntity.noContent().build();
+     }
 }

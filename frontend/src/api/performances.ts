@@ -78,3 +78,23 @@ export async function fetchPerformance(performanceId: string): Promise<Performan
   const response = await client.get<PerformanceDetail>(`/performances/${encodeURIComponent(performanceId)}`)
   return response.data
 }
+
+// M8 내 공연 목록의 항목 한 건. 공연 정보와 좌석 집계 값을 함께 받는다.
+export type MyPerformanceSummary = {
+  performance: {
+    performanceId: number
+    performanceName: string
+    approvalStatus: 'P' | 'A' | 'R'
+  }
+  totalSeats: number
+  availableSeats: number
+}
+
+// 서버가 로그인 세션에서 회원 ID를 확인해 본인이 등록한 공연만 반환한다.
+export async function getMyPerformances(signal?: AbortSignal) {
+  const { data } = await client.get<MyPerformanceSummary[]>(
+    '/performances/mine',
+    { signal },
+  )
+  return data
+}

@@ -10,15 +10,15 @@ function PerformanceInfo({ performance }: PerformanceInfoProps) {
   return (
     <>
       <h1>{performance.performanceName}</h1>
-      <p>{genreLabel(performance.genre)}</p>
-      <section>
+      <p className="tag">{genreLabel(performance.genre)}</p>
+      <section className="card">
         <h2>{formatDateTime(performance.showAt)}</h2>
         <p>{performance.venueName} · {performance.runningTime}분</p>
         {performance.venueAddress && <p>{performance.venueAddress}</p>}
         {performance.castInfo && <p>출연 {performance.castInfo}</p>}
         {performance.description && <p>{performance.description}</p>}
       </section>
-      <section>
+      <section className="card">
         <p>예매 오픈 {formatDateTime(performance.bookingOpenAt)}</p>
         <p>1인 최대 {performance.maxTicketsPerMember}매</p>
         <p>취소 가능 기한 {formatDateTime(performance.cancelDeadlineAt)}</p>

@@ -4,6 +4,9 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 import common.auth.LoginRequired;
 import common.auth.LoginSession;
@@ -25,10 +28,19 @@ public class NotificationController {
     public List<NotificationResponse> getNotifications(HttpServletRequest request) {
         long memberId = LoginSession.require(request).memberId();
 
-        return notificationManager.getNotifications(memberId).stream()
-                .map(notification -> new NotificationResponse(
-                        notification.getNotificationId(),
-                        notification.getNotificationType()))
-                .toList();
+        return notificationManager.getNotifications(memberId);
+    }
+    
+    // 로그인한 회원 본인의 알림을 읽음 처리한다.
+    @LoginRequired
+    @PatchMapping("/api/notifications/{notificationId}/read")
+    public ResponseEntity<Void> markNotificationRead(
+            @PathVariable("notificationId") long notificationId,
+            HttpServletRequest request) {
+        long memberId = LoginSession.require(request).memberId();
+        notificationManager.markNotificationRead(notificationId, memberId);
+
+        // 이미 읽은 알림을 다시 클릭해도 같은 방식으로 응답한다.
+        return ResponseEntity.noContent().build();
     }
 }

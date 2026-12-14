@@ -8,33 +8,44 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import model.dto.VenueResponseDTO;
+import model.dto.VenueTemplateSummaryDTO;
+import model.mapper.VenueMapper;
 
 @Repository
 public class VenueDAO {
     private static final String SELECT_COLUMNS =
             "SELECT venue_id, venue_name, venue_address, venue_capacity FROM venue ";
-    
+
+    private final VenueMapper venueMapper;
+
+    public VenueDAO(VenueMapper venueMapper) {
+        this.venueMapper = venueMapper;
+    }
+
+    // [MyBatis 변환] 이름·반환 타입·throws는 기존과 동일
     public List<VenueResponseDTO> selectVenueList() throws SQLException {
-        String sql = SELECT_COLUMNS + "ORDER BY venue_name";
-        JDBCUtil jdbcUtil = new JDBCUtil(); 
-        jdbcUtil.setSqlAndParameters(sql, null);
-        
-        List<VenueResponseDTO> venueList = new ArrayList<>();
-        
         try {
-            ResultSet rs = jdbcUtil.executeQuery();  
-            
-            while(rs.next()) {
-                venueList.add(mapVenue(rs));
-            }
-            
-            return venueList;
-        }
-        catch (Exception ex) {
+            return venueMapper.selectVenueList();
+        } catch (Exception ex) {
             throw toSQLException("공연장 목록 조회 실패", ex);
         }
-        finally {
-            jdbcUtil.close();
+    }
+    
+    // [MyBatis] M19 템플릿 목록 (템플릿 배치도가 있는 공연장만, 배치도마다 한 줄)
+    public List<VenueTemplateSummaryDTO> selectTemplateList() throws SQLException {
+        try {
+            return venueMapper.selectTemplateList();
+        } catch (Exception ex) {
+            throw toSQLException("공연장 템플릿 목록 조회 실패", ex);
+        }
+    }
+
+    // [MyBatis] M19 템플릿 한 건. 없거나 템플릿이 아니면 null
+    public VenueTemplateSummaryDTO selectTemplateById(long seatLayoutId) throws SQLException {
+        try {
+            return venueMapper.selectTemplateById(seatLayoutId);
+        } catch (Exception ex) {
+            throw toSQLException("공연장 템플릿 조회 실패", ex);
         }
     }
     
@@ -83,6 +94,14 @@ public class VenueDAO {
         jdbcUtil.setSqlAndParameters(sql, new Object[] { venueId, venueName, venueAddress, capacity });
         jdbcUtil.executeUpdate();
         return venueId;
+    }
+    
+    // 트랜잭션 참여용 (M21): 배치도가 속한 공연장의 정원 갱신. 직접 그린 공연장일 때만 호출한다
+    public static int updateCapacityByLayoutId(JDBCUtil jdbcUtil, long seatLayoutId, int capacity) throws Exception {
+        String sql = "UPDATE venue SET venue_capacity = ? "
+                   + "WHERE venue_id = (SELECT venue_id FROM seat_layout WHERE seat_layout_id = ?)";
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { capacity, seatLayoutId });
+        return jdbcUtil.executeUpdate();
     }
     
     /** 시퀀스 다음 값 조회 (PerformanceDAO의 것과 동일) */

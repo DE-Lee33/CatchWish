@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { Performance } from '../../api/performances.ts'
 import { formatDateTime } from './formatDateTime.ts'
+import PerformancePoster from './PerformancePoster.tsx'
 
 type PerformanceCardProps = {
   performance: Performance
@@ -21,13 +22,14 @@ function PerformanceCard({ performance, now }: PerformanceCardProps) {
   const cast = shortCast(performance.castInfo ?? '')
 
   return (
-    <article>
-      <p>{bookingOpened ? '예매 중' : '오픈 예정'}</p>
+    <article className="card">
+      <PerformancePoster performance={performance} />
+      <p className={bookingOpened ? 'tag' : 'tag tag-muted'}>{bookingOpened ? '예매 중' : '오픈 예정'}</p>
       <h2>{performance.performanceName}</h2>
       {cast && <p>출연 {cast}</p>}
-      <p>{formatDateTime(performance.showAt)} · {performance.venueName}</p>
+      <p className="muted">{formatDateTime(performance.showAt)} · {performance.venueName}</p>
       {!bookingOpened && <p>예매 오픈 {formatDateTime(performance.bookingOpenAt)}</p>}
-      <Link to={`/performances/${performance.performanceId}`}>공연 상세</Link>
+      <Link to={`/performances/${performance.performanceId}`} className="button">공연 상세</Link>
     </article>
   )
 }
