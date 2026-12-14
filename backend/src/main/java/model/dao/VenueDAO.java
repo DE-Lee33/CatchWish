@@ -96,6 +96,14 @@ public class VenueDAO {
         return venueId;
     }
     
+    // 트랜잭션 참여용 (M21): 배치도가 속한 공연장의 정원 갱신. 직접 그린 공연장일 때만 호출한다
+    public static int updateCapacityByLayoutId(JDBCUtil jdbcUtil, long seatLayoutId, int capacity) throws Exception {
+        String sql = "UPDATE venue SET venue_capacity = ? "
+                   + "WHERE venue_id = (SELECT venue_id FROM seat_layout WHERE seat_layout_id = ?)";
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { capacity, seatLayoutId });
+        return jdbcUtil.executeUpdate();
+    }
+    
     /** 시퀀스 다음 값 조회 (PerformanceDAO의 것과 동일) */
     private static long nextSequence(JDBCUtil jdbcUtil, String sequenceName) throws Exception {
         jdbcUtil.setSqlAndParameters("SELECT " + sequenceName + ".NEXTVAL FROM DUAL", null);

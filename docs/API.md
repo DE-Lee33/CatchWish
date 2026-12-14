@@ -49,6 +49,8 @@
 | M6 | GET | `/api/performances/{performanceId}` | 공연 상세 (등급별 가격 포함) | - | 현지 |
 | M24 | GET | `/api/performances/{performanceId}/seats` | 좌석 배치도 (구역별 잔여석 + 좌석 전체) | 로그인 | 현지 |
 | M9 | POST | `/api/performances` | 공연 등록 (좌석 배치 M20 포함, 심사중으로 생성) | 로그인 | 재원 |
+| M10 | PUT | `/api/performances/{performanceId}` | 공연 수정 | 로그인 | 재원 |
+| M21 | PUT | `/api/performances/{performanceId}/seats` | 공연 좌석 구조 수정 | 로그인 | 재원 |
 | M19 | GET | `/api/venues/templates` | 공연장 템플릿 목록 (배치도 단위) | 로그인 | 재원 |
 | M19 | GET | `/api/venues/templates/{id}` | 템플릿 구조 (섹터·좌석) | 로그인 | 재원 |
 | M14 | POST | `/api/performances/{performanceId}/queue` | 대기열 진입 | 로그인 | 다은 |
@@ -60,6 +62,8 @@
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
 | M34 | PUT | `/api/wishlist/{id}` | 위시리스트 수정 (구역 변경) | 로그인 | 다은 |
+| M16 | GET | `/api/bookings/{bookingId}` | 예매 상세 (좌석 포함) | 로그인 | 다은 |
+| M17 | POST | `/api/bookings/{bookingId}/cancel` | 예매 취소 (환불 계좌 저장, 좌석 취소 대기) | 로그인 | 다은 |
 
 ---
 
@@ -126,6 +130,23 @@
 - 요청: 없음 (회원은 세션에서)
 - 성공: `200` [BookingResponse](#bookingresponse) 배열 (0건이면 빈 배열)
 - 오류: `401 AUTH_REQUIRED` 로그인하지 않음
+
+### `GET /api/bookings/{bookingId}` 예매 상세
+
+결제 완료(`C`) 예매와, 결제 후 취소한(환불 계좌가 남은 `X`) 예매만 볼 수 있습니다. 남의 예매·없는 예매·선점만 하다 만료된 예매는 구분하지 않고 모두 `404`입니다.
+
+- 경로·쿼리: `bookingId` number 필수
+- 성공: `200` [BookingResponse](#bookingresponse)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `404 NOT_FOUND` 없는 예매, 남의 예매, 볼 수 없는 상태의 예매 · `400 BAD_REQUEST` bookingId가 숫자가 아닐 때
+
+### `POST /api/bookings/{bookingId}/cancel` 예매 취소
+
+결제 완료(`C`) 예매를 취소합니다. 예매 `C→X`(환불 계좌 저장)와 좌석 `B→C`(취소 대기)를 한 트랜잭션으로 처리하고, 하나라도 실패하면 모두 되돌립니다. 좌석은 바로 풀리지 않고 취소표 재오픈 시각(M27 일정)이 지나면 스케줄러가 예매 가능(`A`)으로 되돌립니다(M18). 결제(`PAYMENT`) 상태는 바꾸지 않습니다. 취소하면 이 공연의 내 확정 매수에서 빠집니다.
+
+- 경로·쿼리: `bookingId` number 필수
+- 요청: `{ "refundAccount": string }` 필수 · 앞뒤 공백 제거 후 1~50자
+- 성공: `200` 취소된 [BookingResponse](#bookingresponse) (`bookingStatus: "X"`, `refundAccount` 채워짐)
+- 오류: `401 AUTH_REQUIRED` 로그인하지 않음 · `400 BAD_REQUEST` 환불 계좌 없음·50자 초과 · `404 NOT_FOUND` 없는 예매 또는 남의 예매 · `400 CANCEL_DEADLINE_PASSED` 공연의 취소 기한(`cancelDeadlineAt`)이 지남 · `409 BOOKING_NOT_CANCELABLE` 이미 취소됨, 결제 전(`W`) 예매, 또는 동시에 취소 요청이 겹침
 
 ### `POST /api/bookings/hold` 좌석 선점 및 예매 생성
 
@@ -230,6 +251,22 @@
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
+### `PUT /api/performances/{performanceId}` 공연 수정
+
+등록자 본인이 자신의 공연 정보를 수정합니다(M10). 요청 형식은 [공연 등록](#post-apiperformances-공연-등록)과 같고 한 트랜잭션으로 저장합니다. `proof`·`poster`는 **바꿀 때만** 보내며, 교체되면 커밋 뒤 옛 파일이 삭제됩니다.
+
+- 수정할 수 있는 것: 공연 정보, 일시, 기존 등급의 이름·가격, 대관 기간, 포스터·증빙 파일
+- 수정할 수 없는 것: 등급 추가·삭제, 공연에 연결된 공연장 템플릿(`venueTemplateId`), 좌석 구조(`layout`은 무시, 좌석은 [M21](#put-apiperformancesperformanceidseats-공연-좌석-구조-수정))
+- 등급은 `gradeKey` 대신 **`gradeId`로 기존 등급을 빠짐없이 한 번씩** 보냅니다. 예매 내역이 있으면 등급명은 바꿀 수 없고 가격만 바꿀 수 있습니다(기존 예매 금액은 유지).
+- 일시(`showAt`·`bookingOpenAt`·`cancelDeadlineAt`)는 예매 오픈 전이고 예매 내역이 없을 때만 바꿀 수 있습니다.
+- 심사 상태: 반려(`R`)면 수정 후 `P`로 바뀌고 반려 사유가 지워집니다. 승인(`A`)은 일시를 바꿀 때만 `P`로 바뀝니다. 그 외에는 유지됩니다.
+- 요청: `multipart/form-data`
+  - `data` 필수 · [PerformanceRegisterRequest](#performanceregisterrequest) (수정 때는 `grades[].gradeId` 사용)
+  - `proof` 선택 · 대관 증빙 · pdf/jpg/jpeg/png · 10MB 이하
+  - `poster` 선택 · 포스터 · jpg/jpeg/png/webp · 5MB 이하
+- 성공: `204` 본문 없음
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 입력값 검증 실패(message에 사유), 등급 추가·삭제·잘못된 `gradeId`, `venueTemplateId` 변경 시도, 허용되지 않는 파일 형식 · `404 NOT_FOUND` 없는 공연 또는 등록자가 아님(message "수정 권한이 없습니다.") · `409 CONFLICT` 이미 지난 공연, 예매 오픈 후·예매 내역이 있어 일시 변경 불가, 예매 내역이 있어 등급명 변경 불가, 수정 중 심사 상태가 바뀜 · `413 FILE_TOO_LARGE` 파일 용량 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청
+
 ## VenueController
 
 ### `GET /api/venues/templates` 공연장 템플릿 목록
@@ -252,6 +289,15 @@
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순. myBookedCount는 로그인한 회원이 이 공연에서 이미 확정(`C`)한 좌석 수(선점 API 매수 검사와 같은 기준)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+
+### `PUT /api/performances/{performanceId}/seats` 공연 좌석 구조 수정
+
+등록자 본인이 예매 오픈 전까지 자신의 공연 좌석 구조를 바꿉니다(M21). 이 공연의 구역·좌석을 모두 지우고 요청 내용으로 다시 만들며, 한 트랜잭션으로 처리합니다. 배치도 행, 원본 템플릿, 다른 공연은 바뀌지 않습니다. 새 좌석은 모두 예매가능(`A`)입니다. 직접 그린 공연장(`venueTemplateId`가 null)이면 공연장 정원(`VENUE_CAPACITY`)을 새 좌석 수로 갱신하고, 템플릿 공연장의 정원은 바꾸지 않습니다.
+
+- 경로·쿼리: `performanceId` number 필수
+- 요청: [SeatLayoutUpdateRequest](#seatlayoutupdaterequest)
+- 성공: `204` 본문 없음
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 구역·좌석 검증 실패(message에 사유), 이 공연의 등급이 아닌 `gradeId`, `(rowNum, columnNum)` 중복 · `404 NOT_FOUND` 없는 공연, 등록자가 아님(message "수정 권한이 없습니다."), 좌석 배치도가 없는 공연 · `409 CONFLICT` 예매 오픈 후, 예매·선점 내역이 있음
 
 ## QueueController
 
@@ -553,7 +599,8 @@
   venueAddress: string | null      // 255자 이하
   grades: [                        // 1개 이상
     {
-      gradeKey: string             // 요청 안에서만 쓰는 임시 키, 등급마다 고유
+      gradeId: number | null       // 수정(M10)에서만 사용: 기존 등급 번호. 등록(M9)에서는 보내지 않음
+      gradeKey: string             // 등록(M9)에서만 사용: 요청 안에서만 쓰는 임시 키, 등급마다 고유
       gradeName: string            // 1~20자
       price: number                // 0~99,999,999
     }
@@ -569,7 +616,7 @@
     sectors: [                     // 1개 이상
       {
         sectorName: string         // 1~50자
-        gradeKey: string           // grades의 gradeKey 중 하나 (없으면 400)
+        gradeKey: string           // 등록(M9): grades의 gradeKey 중 하나 (없으면 400)
         seats: [                   // 1개 이상
           {
             rowNum: string         // 1~10자
@@ -584,7 +631,29 @@
 ```
 
 - 같은 배치 안에서 `(rowNum, columnNum)`은 구역이 달라도 중복될 수 없습니다.
-- 등급(`grades`)을 먼저 정의해야 구역이 `gradeKey`로 참조할 수 있습니다.
+- 등급(`grades`)을 먼저 정의해야 구역이 `gradeKey`로 참조할 수 있습니다. (수정 M10은 `gradeId`)
+
+### SeatLayoutUpdateRequest
+
+```ts
+{
+  sectors: [                       // 1개 이상
+    {
+      sectorName: string           // 1~50자
+      gradeId: number              // 이 공연의 기존 등급 번호 (공연 상세 gradeList의 gradeId)
+      seats: [                     // 1개 이상
+        {
+          rowNum: string           // 1~10자
+          columnNum: number
+          seatNumber: string       // 1~20자
+        }
+      ]
+    }
+  ]
+}
+```
+
+- 같은 배치 안에서 `(rowNum, columnNum)`은 구역이 달라도 중복될 수 없습니다.
 
 ---
 
