@@ -299,6 +299,7 @@ function PerformanceRegisterPage() {
 		          type="datetime-local"
 		          required
 		          disabled={!presaleEnabled}
+				  maxLength={50}
 		        />
 		      </label>
 		    </div>
