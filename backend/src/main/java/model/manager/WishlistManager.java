@@ -98,6 +98,48 @@ public class WishlistManager {
     }
 
     /**
+     * 위시의 구역을 바꾼다 (null = 공연 전체). 공연은 바꿀 수 없다.
+     * 우선순위는 바꾸지 않는다 (순서는 M13 우선순위 변경). 바뀐 내 위시 목록 전체를 돌려준다.
+     * 없는 항목과 남의 항목은 구분하지 않고 NOT_FOUND
+     */
+    public List<WishlistResponseDTO> update(Long wishlistId, Long memberId, Long sectorId) throws Exception {
+        List<WishlistResponseDTO> mine = wishlistDAO.selectWishlistByMemberId(memberId);
+        WishlistResponseDTO current = findById(mine, wishlistId);
+        if (current == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "위시리스트 항목을 찾을 수 없습니다.");
+        }
+        Long performanceId = current.getWishlist().getPerformanceId();
+
+        // 같은 구역으로 바꾸는 요청은 바꿀 게 없으니 그대로 돌려준다 (자기 자신과의 중복으로 오인하지 않게)
+        if (Objects.equals(current.getWishlist().getSectorId(), sectorId)) {
+            return mine;
+        }
+        // 다른 공연의 구역을 넣으면 이후 알림·위시 좌석 매칭(M28, M33)이 어긋나므로 막는다
+        if (sectorId != null && !wishlistDAO.existsSectorInPerformance(sectorId, performanceId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "존재하지 않는 공연 또는 구역입니다.");
+        }
+        // 친절한 오류용 사전 확인. 동시 요청은 DB 유니크 제약이 최종적으로 막는다
+        if (findSame(mine, performanceId, sectorId) != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "이미 위시리스트에 등록된 공연·구역입니다.");
+        }
+
+        try {
+            if (wishlistDAO.updateSector(wishlistId, memberId, sectorId) == 0) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "위시리스트 항목을 찾을 수 없습니다.");
+            }
+        } catch (SQLException ex) {
+            if (ex.getErrorCode() == ORA_PARENT_KEY_NOT_FOUND) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "존재하지 않는 공연 또는 구역입니다.");
+            }
+            if (ex.getErrorCode() == ORA_UNIQUE_VIOLATED) {
+                throw new ApiException(ErrorCode.CONFLICT, "이미 위시리스트에 등록된 공연·구역입니다.");
+            }
+            throw ex;
+        }
+        return wishlistDAO.selectWishlistByMemberId(memberId);
+    }
+    
+    /**
      * 순서 일괄 변경. 화면에 보이는 순서대로 ID 전체를 받아 1, 2, 3... 으로 다시 매긴다.
      * 한 트랜잭션이라 중간에 실패하면 전부 롤백된다.
      */
@@ -131,6 +173,15 @@ public class WishlistManager {
         return wishlistDAO.selectWishlistByMemberId(memberId);
     }
 
+    private static WishlistResponseDTO findById(List<WishlistResponseDTO> list, Long wishlistId) {
+        for (WishlistResponseDTO item : list) {
+            if (Objects.equals(item.getWishlist().getWishlistId(), wishlistId)) {
+                return item;
+            }
+        }
+        return null;
+    }
+    
     private static WishlistResponseDTO findSame(List<WishlistResponseDTO> list, Long performanceId, Long sectorId) {
         for (WishlistResponseDTO item : list) {
             if (Objects.equals(item.getWishlist().getPerformanceId(), performanceId)
