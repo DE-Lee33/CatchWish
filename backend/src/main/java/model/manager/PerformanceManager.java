@@ -346,6 +346,11 @@ public class PerformanceManager {
         } finally {
             jdbcUtil.close();
         }
+        
+        // 일정 변경이 DB에 확정된 뒤 새 오픈 시각으로 알림 예약을 갱신한다.
+        if (scheduleChanged) {
+            bookingOpenNotificationScheduler.reschedule(performanceId);
+        }
 
         // 8) 커밋 뒤 교체된 옛 파일 정리 (실패해도 수정 결과에는 영향 없음)
         if (newPoster) fileStorage.deleteByWebPath(oldPosterUrl);
