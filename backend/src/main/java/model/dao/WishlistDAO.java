@@ -118,6 +118,34 @@ public class WishlistDAO {
         }
     }
     
+    // 5. 위시리스트 구역 변경 (M34). 본인 항목만 바뀌고, 없는 항목·남의 항목이면 0
+    public int updateSector(Long wishlistId, Long memberId, Long sectorId) throws Exception {
+
+        JDBCUtil jdbcUtil = new JDBCUtil();
+
+        try {
+            String sql = "UPDATE WISHLIST "
+                       + "SET SECTOR_ID = ? "
+                       + "WHERE WISHLIST_ID = ? "
+                       + "AND MEMBER_ID = ?";
+
+            jdbcUtil.setSqlAndParameters(sql,
+                new Object[] { sectorId, wishlistId, memberId });
+
+            int result = jdbcUtil.executeUpdate();
+            jdbcUtil.commit();
+
+            return result;
+
+        } catch (Exception ex) {
+            try { jdbcUtil.rollback(); } catch (SQLException ignore) { }
+            throw ex;
+
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+    
     /** 구역이 해당 공연의 구역인지 확인 
     * @throws Exception
     * */

@@ -92,12 +92,30 @@ public class PerformanceManager {
     public PerformanceDetailResponse findPerformance(long performanceId, Long viewerId) throws Exception {
         Performance performance = performanceDAO.findById(performanceId);
         // 심사 중·반려 공연은 등록자 본인만 본다. 남에게는 있다는 것도 숨기려고 403 대신 404
-        boolean visible = performance != null
-                && (performance.isApproved() || (viewerId != null && viewerId == performance.getRegistrantId()));
+        boolean owner = performance != null
+                && viewerId != null
+                && viewerId.equals(performance.getRegistrantId());
+
+        // 공개된 공연과 등록자 본인의 공연을 조회할 수 있다.
+        boolean visible = performance != null && (performance.isApproved() || owner);
         if (!visible) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        return new PerformanceDetailResponse(performance, performanceDAO.findGradeList(performanceId));
+        
+        PerformanceDetailResponse.RentalPeriod rental = null;
+
+        if (owner) {
+            VenueRentalProof proof = performanceDAO.findRentalProof(performanceId);
+
+            if (proof != null && proof.getRentalStartAt() != null && proof.getRentalEndAt() != null) {
+                rental = new PerformanceDetailResponse.RentalPeriod(
+                        proof.getRentalStartAt().getTime(),
+                        proof.getRentalEndAt().getTime());
+            }
+        }
+
+        return new PerformanceDetailResponse(
+                performance, performanceDAO.findGradeList(performanceId), rental);
     }
 
     // ===================== M9 등록 =====================
@@ -349,6 +367,11 @@ public class PerformanceManager {
             throw e;
         } finally {
             jdbcUtil.close();
+        }
+        
+        // 일정 변경이 DB에 확정된 뒤 새 오픈 시각으로 알림 예약을 갱신한다.
+        if (scheduleChanged) {
+            bookingOpenNotificationScheduler.reschedule(performanceId);
         }
 
         // 8) 커밋 뒤 교체된 옛 파일 정리 (실패해도 수정 결과에는 영향 없음)
