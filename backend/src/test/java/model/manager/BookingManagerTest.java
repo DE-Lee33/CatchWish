@@ -26,6 +26,7 @@ import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
 import model.dao.SeatLayoutDAO;
+import model.dao.PresaleCodeDAO;
 import model.dto.BookingHoldResponse;
 import model.mapper.SeatLayoutMapper;
 
@@ -39,12 +40,13 @@ public class BookingManagerTest {
     static final long MEMBER_A = 239, MEMBER_B = 240; // A: signuptest01, B: jaewon0922
     static final long PERFORMANCE_ID = 113;
     static final List<Long> SEATS = Arrays.asList(367L, 368L, 369L);   // 이 공연의 좌석, 모두 'A' 상태
-    
+ 
     private static final AnnotationConfigApplicationContext MYBATIS_CONTEXT =
             new AnnotationConfigApplicationContext(MyBatisConfig.class);
+   
     private static final SeatLayoutMapper SEAT_LAYOUT_MAPPER =
             MYBATIS_CONTEXT.getBean(SeatLayoutMapper.class);
-    
+  
     private final BookingManager bookingManager =
             new BookingManager(new BookingDAO(), new SeatManager(
                     new BookingSeatDAO(),
@@ -52,7 +54,7 @@ public class BookingManagerTest {
                     null,
                     null,
                     null
-            ));
+            ), new PresaleCodeDAO());
 
     // ---------------------------------------------------------------- 선점
 
@@ -209,6 +211,50 @@ public class BookingManagerTest {
 
             assertFalse(second.bookingId() == res.bookingId());
             assertEquals("H", seatStatus(SEATS.get(0)));
+        });
+    }
+    
+    @Test
+    public void 선예매_중에는_SEAT_LIMIT을_적용한다() throws Exception {
+        run(() -> {
+            String original = query("SELECT TO_CHAR(BOOKING_OPEN_AT,'YYYY-MM-DD HH24:MI:SS') FROM PERFORMANCE WHERE PERFORMANCE_ID="
+                    + PERFORMANCE_ID);
+            try {
+                update("UPDATE PERFORMANCE SET BOOKING_OPEN_AT = SYSDATE + 1 WHERE PERFORMANCE_ID=" + PERFORMANCE_ID);
+                update("INSERT INTO PRESALE_CODE (CODE_ID, PERFORMANCE_ID, CODE_VALUE, SEAT_LIMIT, START_AT, END_AT, CREATED_AT) "
+                     + "VALUES (SEQ_PRESALE_CODE.NEXTVAL, " + PERFORMANCE_ID + ", 'TESTLIMIT', 1, SYSDATE - 1, SYSDATE + 0.5, SYSDATE)");
+                update("INSERT INTO CHECK_AUTH_CODE (AUTH_CODE_ID, MEMBER_ID, PERFORMANCE_ID, IS_VERIFIED, EXPIRES_AT, CREATED_AT) "
+                     + "VALUES (SEQ_AUTH_CODE.NEXTVAL, " + MEMBER_A + ", " + PERFORMANCE_ID + ", 'Y', "
+                     + "(SELECT END_AT FROM PRESALE_CODE WHERE PERFORMANCE_ID=" + PERFORMANCE_ID + " AND CODE_VALUE='TESTLIMIT'), SYSDATE)");
+
+                assertHoldFails(ErrorCode.MAX_TICKETS_EXCEEDED, MEMBER_A, Arrays.asList(SEATS.get(0), SEATS.get(1)));
+                assertEquals("A", seatStatus(SEATS.get(0)));
+
+                // 1매는 허용
+                BookingHoldResponse res = bookingManager.hold(MEMBER_A, PERFORMANCE_ID, Arrays.asList(SEATS.get(0)));
+                assertEquals(1, res.seatIds().size());
+            } finally {
+                update("DELETE FROM CHECK_AUTH_CODE WHERE MEMBER_ID=" + MEMBER_A + " AND PERFORMANCE_ID=" + PERFORMANCE_ID);
+                update("DELETE FROM PRESALE_CODE WHERE PERFORMANCE_ID=" + PERFORMANCE_ID + " AND CODE_VALUE='TESTLIMIT'");
+                update("UPDATE PERFORMANCE SET BOOKING_OPEN_AT = TO_DATE('" + original
+                        + "','YYYY-MM-DD HH24:MI:SS') WHERE PERFORMANCE_ID=" + PERFORMANCE_ID);
+            }
+        });
+    }
+
+    @Test
+    public void 예매_오픈_후에는_SEAT_LIMIT을_적용하지_않는다() throws Exception {
+        run(() -> {
+            try {
+                update("INSERT INTO PRESALE_CODE (CODE_ID, PERFORMANCE_ID, CODE_VALUE, SEAT_LIMIT, START_AT, END_AT, CREATED_AT) "
+                     + "VALUES (SEQ_PRESALE_CODE.NEXTVAL, " + PERFORMANCE_ID + ", 'TESTLIMIT', 1, SYSDATE - 2, SYSDATE - 1, SYSDATE)");
+
+                BookingHoldResponse res = bookingManager.hold(MEMBER_A, PERFORMANCE_ID,
+                        Arrays.asList(SEATS.get(0), SEATS.get(1)));        // 오픈 후라 2매 가능
+                assertEquals(2, res.seatIds().size());
+            } finally {
+                update("DELETE FROM PRESALE_CODE WHERE PERFORMANCE_ID=" + PERFORMANCE_ID + " AND CODE_VALUE='TESTLIMIT'");
+            }
         });
     }
 
