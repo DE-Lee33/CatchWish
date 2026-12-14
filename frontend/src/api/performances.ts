@@ -71,6 +71,10 @@ export type SeatGrade = {
 export type PerformanceDetail = {
   performance: Performance
   gradeList: SeatGrade[]
+  rental?: {
+      rentalStartAt: number
+      rentalEndAt: number
+    } | null
 }
 
 // 주소창 값을 그대로 받는다. 숫자가 아니면 서버가 400, 없거나 볼 수 없는 공연이면 404를 준다
