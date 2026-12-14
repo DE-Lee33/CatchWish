@@ -85,12 +85,30 @@ public class PerformanceManager {
     public PerformanceDetailResponse findPerformance(long performanceId, Long viewerId) throws Exception {
         Performance performance = performanceDAO.findById(performanceId);
         // 심사 중·반려 공연은 등록자 본인만 본다. 남에게는 있다는 것도 숨기려고 403 대신 404
-        boolean visible = performance != null
-                && (performance.isApproved() || (viewerId != null && viewerId == performance.getRegistrantId()));
+        boolean owner = performance != null
+                && viewerId != null
+                && viewerId.equals(performance.getRegistrantId());
+
+        // 공개된 공연과 등록자 본인의 공연을 조회할 수 있다.
+        boolean visible = performance != null && (performance.isApproved() || owner);
         if (!visible) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        return new PerformanceDetailResponse(performance, performanceDAO.findGradeList(performanceId));
+        
+        PerformanceDetailResponse.RentalPeriod rental = null;
+
+        if (owner) {
+            VenueRentalProof proof = performanceDAO.findRentalProof(performanceId);
+
+            if (proof != null && proof.getRentalStartAt() != null && proof.getRentalEndAt() != null) {
+                rental = new PerformanceDetailResponse.RentalPeriod(
+                        proof.getRentalStartAt().getTime(),
+                        proof.getRentalEndAt().getTime());
+            }
+        }
+
+        return new PerformanceDetailResponse(
+                performance, performanceDAO.findGradeList(performanceId), rental);
     }
 
     // ===================== M9 등록 =====================
