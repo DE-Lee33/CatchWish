@@ -16,6 +16,7 @@ import controller.config.MyBatisConfig;
 import model.dao.BookingDAO;
 import model.dao.BookingSeatDAO;
 import model.dao.JDBCUtil;
+import model.dao.NotificationDAO;
 import model.dao.PerformanceDAO;
 import model.dao.SeatDAO;
 import model.dao.SeatLayoutDAO;
@@ -24,6 +25,7 @@ import model.domain.Performance;
 import model.domain.SeatGrade;
 import model.domain.VenueRentalProof;
 import model.storage.FileStorage;
+import scheduler.BookingOpenNotificationScheduler;
 
 /**
  * M10·M21 Manager 테스트 공통: 회원 2명 + 공연 1개(등급 1, 구역 1, 좌석 2, 배치도, 공연장, 대관 증빙)를 만들고
@@ -57,7 +59,10 @@ public abstract class PerformanceEditTest {
         ctx = new AnnotationConfigApplicationContext(MyBatisConfig.class,
                 PerformanceDAO.class, SeatLayoutDAO.class, SeatDAO.class, BookingDAO.class,
                 BookingSeatDAO.class, VenueDAO.class, FileStorage.class,
-                SeatManager.class, PerformanceManager.class);
+                SeatManager.class, PerformanceManager.class,
+                BookingOpenNotificationScheduler.class,
+                NotificationManager.class,
+                NotificationDAO.class);
     }
 
     @AfterClass
