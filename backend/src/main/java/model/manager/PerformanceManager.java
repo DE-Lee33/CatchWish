@@ -24,6 +24,7 @@ import model.domain.enums.ApprovalStatus;
 import model.dto.MyPerformanceSummary;
 import model.dto.PerformanceDetailResponse;
 import model.dto.PerformanceRegisterRequest;
+import model.dto.PerformanceReviewResponse;
 import model.dto.PerformanceRegisterRequest.GradeInput;
 import model.dto.PerformanceRegisterRequest.RentalInput;
 import model.storage.FileStorage;
@@ -33,6 +34,9 @@ import model.storage.StoredFile;
 public class PerformanceManager {
     // 화면이 한 페이지 개수를 정하면 요청마다 다르게 보낼 수 있어 서버가 고정한다
     static final int PAGE_SIZE = 10;
+
+    // PERFORMANCE.REJECT_REASON VARCHAR2(500): 바이트 단위라 한글(UTF-8 3바이트)은 약 160자까지 들어간다
+    private static final int MAX_REJECT_REASON_BYTES = 500;
 
     private final PerformanceDAO performanceDAO;
     private final SeatManager seatManager;
@@ -91,6 +95,60 @@ public class PerformanceManager {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         return new PerformanceDetailResponse(performance, performanceDAO.findGradeList(performanceId));
+    }
+
+    // ===================== M30 관리자 심사 =====================
+
+    /** M30-1 심사 대기 목록 (먼저 신청한 순) */
+    public List<Performance> findPendingPerformances() throws Exception {
+        return performanceDAO.findListByStatus(ApprovalStatus.PENDING);
+    }
+
+    /** M30-1 심사 상세: 공연 정보 + 대관 증빙. 없는 공연이면 404 */
+    public PerformanceReviewResponse findPerformanceForReview(long performanceId) throws Exception {
+        Performance performance = performanceDAO.findById(performanceId);
+        if (performance == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return new PerformanceReviewResponse(performance, performanceDAO.findRentalProof(performanceId));
+    }
+
+    /** M30-1 증빙 파일: 심사 화면에서 열어 볼 증빙의 서버 경로. 없으면 404 */
+    public VenueRentalProof findRentalProofForReview(long performanceId) throws Exception {
+        VenueRentalProof proof = performanceDAO.findRentalProof(performanceId);
+        if (proof == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "대관 증빙 파일이 없습니다.");
+        }
+        return proof;
+    }
+
+    /** M30-2 승인. 심사 중(P)인 공연만 바뀌므로 이미 처리된 공연이면 409 */
+    public void approve(long performanceId, long adminId) throws Exception {
+        if (performanceDAO.approve(performanceId, adminId) == 0) {
+            throw reviewConflictOrNotFound(performanceId);
+        }
+    }
+
+    /** M30-3 반려. 사유는 필수(앞뒤 공백 제거 후 1자 이상, 500바이트 이하) */
+    public void reject(long performanceId, long adminId, String rejectReason) throws Exception {
+        String reason = rejectReason == null ? "" : rejectReason.trim();
+        if (reason.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "반려 사유를 입력하세요.");
+        }
+        if (reason.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_REJECT_REASON_BYTES) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "반려 사유가 너무 깁니다. 한글 기준 160자 이내로 입력하세요.");
+        }
+        if (performanceDAO.reject(performanceId, adminId, reason) == 0) {
+            throw reviewConflictOrNotFound(performanceId);
+        }
+    }
+
+    // UPDATE가 0행이면 공연이 없거나 이미 심사가 끝난 것이다. 둘을 구분해서 알려 준다
+    private ApiException reviewConflictOrNotFound(long performanceId) throws Exception {
+        if (performanceDAO.findById(performanceId) == null) {
+            return new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return new ApiException(ErrorCode.CONFLICT, "이미 심사가 끝난 공연입니다.");
     }
 
     // ===================== M9 등록 =====================

@@ -98,3 +98,45 @@ export async function getMyPerformances(signal?: AbortSignal) {
   )
   return data
 }
+
+// ===================== M30 관리자 심사 =====================
+
+// 서버 model.domain.VenueRentalProof. 저장 경로(filePath)는 화면에서 쓰지 않고 proofFileUrl로 연다
+export type VenueRentalProof = {
+  proofId: number
+  performanceId: number
+  originalFileName: string
+  rentalStartAt: number
+  rentalEndAt: number
+  submittedAt: number
+}
+
+// 서버 model.dto.PerformanceReviewResponse
+export type PerformanceReview = {
+  performance: Performance
+  rentalProof: VenueRentalProof | null
+}
+
+// 심사 대기(P) 공연. 먼저 신청한 순
+export async function fetchPendingPerformances(signal?: AbortSignal): Promise<Performance[]> {
+  const response = await client.get<Performance[]>('/admin/performances', { signal })
+  return response.data
+}
+
+export async function fetchPerformanceReview(performanceId: number, signal?: AbortSignal): Promise<PerformanceReview> {
+  const response = await client.get<PerformanceReview>(`/admin/performances/${performanceId}`, { signal })
+  return response.data
+}
+
+// 대관 증빙 파일은 관리자 세션 쿠키로 서버가 직접 내려 준다. 새 탭 링크로 연다
+export function proofFileUrl(performanceId: number): string {
+  return `/api/admin/performances/${performanceId}/proof`
+}
+
+export async function approvePerformance(performanceId: number): Promise<void> {
+  await client.post(`/admin/performances/${performanceId}/approve`)
+}
+
+export async function rejectPerformance(performanceId: number, rejectReason: string): Promise<void> {
+  await client.post(`/admin/performances/${performanceId}/reject`, { rejectReason })
+}
