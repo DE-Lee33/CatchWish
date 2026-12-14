@@ -47,6 +47,7 @@ export type PerformanceRegisterRequest = {
     codeValue: string
     startAt: number
     endAt: number
+	seatLimit?: number
   }
 }
 

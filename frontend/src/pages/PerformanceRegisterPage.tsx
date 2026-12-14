@@ -56,6 +56,7 @@ function PerformanceRegisterPage() {
 	const presale = presaleEnabled
 	  ? {
 	      codeValue: text('presaleCodeValue'),
+		  seatLimit: Number(text('presaleSeatLimit')),
 	      startAt: Date.parse(`${text('presaleStartAt')}+09:00`),
 	      endAt: Date.parse(`${text('presaleEndAt')}+09:00`),
 	    }
@@ -84,6 +85,17 @@ function PerformanceRegisterPage() {
 	
 	if (step === 1 && presale) {
 	  const bookingOpenAt = Date.parse(`${text('bookingOpenAt')}+09:00`)
+	  
+	  const maxTicketsPerMember = Number(text('maxTicketsPerMember'))
+
+	  if (
+	    !Number.isInteger(presale.seatLimit) ||
+	    presale.seatLimit < 1 ||
+	    presale.seatLimit > maxTicketsPerMember
+	  ) {
+	    setError(`선예매 1인 최대 매수는 1매부터 ${maxTicketsPerMember}매까지 입력해 주세요.`)
+	    return
+	  }
 
 	  if (!presale.codeValue) {
 	    setError('선예매 코드를 입력해 주세요.')
@@ -291,6 +303,18 @@ function PerformanceRegisterPage() {
 		        <input name="presaleCodeValue" required disabled={!presaleEnabled} />
 		      </label>
 		    </div>
+			<label>
+			  선예매 1인 최대 매수
+			  <input
+			    name="presaleSeatLimit"
+			    type="number"
+			    min={1}
+			    max={99}
+			    step={1}
+			    required={presaleEnabled}
+			    disabled={!presaleEnabled}
+			  />
+			</label>
 		    <div>
 		      <label>
 		        선예매 시작 (한국 시간)
@@ -299,7 +323,6 @@ function PerformanceRegisterPage() {
 		          type="datetime-local"
 		          required
 		          disabled={!presaleEnabled}
-				  maxLength={50}
 		        />
 		      </label>
 		    </div>

@@ -340,6 +340,7 @@ public class PerformanceRegisterRequest {
     public record PresaleInput(
             String codeValue,
             Long startAt,
-            Long endAt
+            Long endAt,
+            Integer seatLimit
     ) {}
 }

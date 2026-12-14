@@ -240,6 +240,7 @@
   - `data` 필수 · 공연 정보 JSON, **파트 Content-Type을 `application/json`으로 지정** · [PerformanceRegisterRequest](#performanceregisterrequest)
   	- `presale` 선택 · 선예매를 설정할 때만 보냅니다.
       - `codeValue`: 선예매 인증에 사용할 코드
+      - `seatLimit` 선택 · 선예매 기간의 1인 최대 예매 매수. 1 이상 `maxTicketsPerMember` 이하의 정수이며, 생략하면 `maxTicketsPerMember`를 사용합니다.
       - `startAt`, `endAt`: 선예매 시작·종료 시각(epoch 밀리초)
       - 선예매 시작은 종료보다 앞서야 하며, 종료는 일반예매 오픈 시각과 같거나 그보다 앞서야 합니다.
   - `proof` 필수 · 대관 증빙 · pdf/jpg/jpeg/png · 10MB 이하
@@ -594,6 +595,7 @@
   codeValue: string                // 선예매 인증 코드
   startAt: number                  // 선예매 시작 시각, epoch 밀리초
   endAt: number                    // 선예매 종료 시각, epoch 밀리초
+  seatLimit?: number              // 선예매 1인 최대 매수. 생략 시 maxTicketsPerMember
   }
   showAt: string                   // 공연 일시. ISO 8601 + 오프셋, 예: "2026-12-25T19:00:00+09:00" (오프셋 없으면 UTC로 해석됨)
   bookingOpenAt: string            // showAt과 같은 형식, showAt보다 앞서야 함

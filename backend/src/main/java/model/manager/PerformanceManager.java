@@ -156,7 +156,7 @@ public class PerformanceManager {
                 PresaleCode code = new PresaleCode();
                 code.setPerformanceId(perfId);
                 code.setCodeValue(presale.codeValue().trim());
-                code.setSeatLimit(req.getMaxTicketsPerMember());
+                code.setSeatLimit(presaleSeatLimit(presale, req.getMaxTicketsPerMember()));
                 code.setStartAt(new Timestamp(presale.startAt()));
                 code.setEndAt(new Timestamp(presale.endAt()));
 
@@ -420,7 +420,12 @@ public class PerformanceManager {
         if (presale == null) {
             return;
         }
-
+        
+        int seatLimit = presaleSeatLimit(presale, request.getMaxTicketsPerMember());
+        if (seatLimit < 1 || seatLimit > request.getMaxTicketsPerMember()) {
+            throw bad("선예매 1인 최대 매수는 1매 이상, 전체 1인 최대 매수 이하여야 합니다.");
+        }
+        
         if (isBlank(presale.codeValue())) {
             throw bad("선예매 코드를 입력해 주세요.");
         }
@@ -444,6 +449,10 @@ public class PerformanceManager {
     // Oracle DATE는 밀리초를 저장하지 않으므로 초 단위로 비교한다.
     private boolean differs(Date a, Date b) {
         return Math.floorDiv(a.getTime(), 1000L) != Math.floorDiv(b.getTime(), 1000L);
+    }
+
+    private int presaleSeatLimit(PresaleInput presale, int maxTicketsPerMember) {
+        return presale.seatLimit() == null ? maxTicketsPerMember : presale.seatLimit();
     }
 
     private ApiException bad(String message) {
