@@ -12,6 +12,7 @@ import common.error.ApiException;
 import common.error.ErrorCode;
 import model.dao.BookingDAO;
 import model.dao.JDBCUtil;
+import model.dao.PresaleCodeDAO;
 import model.dto.BookingHoldResponse;
 
 @Service
@@ -20,10 +21,12 @@ public class BookingManager {
 
     private final BookingDAO bookingDAO;
     private final SeatManager seatManager;
+    private final PresaleCodeDAO presaleCodeDAO;
 
-    public BookingManager(BookingDAO bookingDAO, SeatManager seatManager) {
+    public BookingManager(BookingDAO bookingDAO, SeatManager seatManager, PresaleCodeDAO presaleCodeDAO) {
         this.bookingDAO = bookingDAO;
         this.seatManager = seatManager;
+        this.presaleCodeDAO = presaleCodeDAO;
     }
 
     /** 좌석 선점 */
@@ -35,8 +38,8 @@ public class BookingManager {
 
         JDBCUtil j = new JDBCUtil();
         try {
-            // 1) 예매 입장 권한 (정책 미정 → 지금은 통과)
-            checkEntry(j, memberId, performanceId);
+            // 1) 승인·예매 오픈 확인 (선예매 여부 반환)
+            boolean presale = checkEntry(j, memberId, performanceId);
 
             // 2) 이 회원의 같은 공연 기존 선점은 해제 (뒤로 가기 후 재선택 대응)
             for (Long oldId : bookingDAO.selectWaitingBookingIds(j, memberId, performanceId)) {
@@ -48,10 +51,22 @@ public class BookingManager {
             // 3) 매수 제한: 이미 확정한 매수 + 이번 요청 매수
             int max = bookingDAO.selectMaxTicketsPerMember(j, performanceId);
             if (max < 0) throw new ApiException(ErrorCode.NOT_FOUND, "공연을 찾을 수 없습니다.");
+
+            boolean presaleLimited = false;
+            if (presale) {                                  // 선예매 중이면 코드의 SEAT_LIMIT도 적용
+                Integer seatLimit = bookingDAO.selectPresaleSeatLimit(j, memberId, performanceId);
+                if (seatLimit == null) {
+                    log.warn("선예매 코드 SEAT_LIMIT 조회 실패 memberId={} performanceId={}", memberId, performanceId);
+                } else if (seatLimit < max) {
+                    max = seatLimit;
+                    presaleLimited = true;
+                }
+            }
+
             int already = bookingDAO.countConfirmedSeats(j, memberId, performanceId);
             if (already + seatIds.size() > max) {
                 throw new ApiException(ErrorCode.MAX_TICKETS_EXCEEDED,
-                        "최대 " + max + "매까지 예매 가능합니다.");
+                        (presaleLimited ? "선예매는 최대 " : "최대 ") + max + "매까지 예매 가능합니다.");
             }
 
             // 4) 예매 생성(W, HOLD_EXPIRES_AT 포함) + 좌석 선점. 중복 선점이면 예외 → 롤백
@@ -105,13 +120,19 @@ public class BookingManager {
     }
 
     /**
-     * 예매 정책 확인.
-     * 입장 권한(ENTRY_REQUIRED)은 컨트롤러에서 BookingEntrySession.require()로 확인한다.
-     * TODO: 예매 오픈 시간(BOOKING_NOT_OPEN), 공연 승인 상태(APPROVAL_STATUS='A') 등
-     *       정책 확정 시 여기에 구현.
+     * 승인된 공연(A)이고 예매 오픈 시각이 지났을 것. 선예매 인증 회원은 오픈 전에도 가능.
+     * @return true면 오픈 전 선예매로 들어온 것 (SEAT_LIMIT 적용 대상)
      */
-    private void checkEntry(JDBCUtil j, Long memberId, Long performanceId) throws Exception {
-        // 지금은 통과
+    private boolean checkEntry(JDBCUtil j, Long memberId, Long performanceId) throws Exception {
+        BookingDAO.PerformanceEntryInfo info = bookingDAO.selectEntryInfo(j, performanceId);
+        if (info == null || !"A".equals(info.approvalStatus())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "공연을 찾을 수 없습니다.");
+        }
+        if (info.open()) return false;
+        if (!presaleCodeDAO.isVerified(memberId, performanceId)) {
+            throw new ApiException(ErrorCode.BOOKING_NOT_OPEN);
+        }
+        return true;   // 오픈 전 선예매로 들어옴
     }
 
     private void rollbackQuietly(JDBCUtil j) {

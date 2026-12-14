@@ -478,6 +478,39 @@ public class BookingDAO {
             jdbcUtil.close();
         }
     }
+    
+    /**
+     * 선예매 석수 제한. 이 회원의 유효한 선예매 인증(CHECK_AUTH_CODE.EXPIRES_AT)과
+     * 종료 시각(END_AT)이 같은 코드의 SEAT_LIMIT 중 가장 작은 값. 못 찾으면 null.
+     */
+    public Integer selectPresaleSeatLimit(JDBCUtil jdbcUtil, Long memberId, Long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT MIN(PC.SEAT_LIMIT) FROM PRESALE_CODE PC " +
+            "JOIN CHECK_AUTH_CODE CA " +
+            "  ON CA.PERFORMANCE_ID = PC.PERFORMANCE_ID AND CA.EXPIRES_AT = PC.END_AT " +
+            "WHERE CA.MEMBER_ID = ? AND CA.PERFORMANCE_ID = ? " +
+            "  AND CA.IS_VERIFIED = 'Y' AND CA.EXPIRES_AT > SYSDATE",
+            new Object[] { memberId, performanceId });
+        ResultSet rs = jdbcUtil.executeQuery();
+        if (!rs.next()) return null;
+        int limit = rs.getInt(1);
+        return rs.wasNull() ? null : limit;
+    }
+    
+    /** 공연의 승인 상태와 예매 오픈 여부 */
+    public record PerformanceEntryInfo(String approvalStatus, boolean open) { }
+
+    /** 공연의 승인 상태와 예매 오픈 여부(DB 시간 기준). 공연이 없으면 null */
+    public PerformanceEntryInfo selectEntryInfo(JDBCUtil jdbcUtil, Long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT APPROVAL_STATUS, " +
+            "       CASE WHEN BOOKING_OPEN_AT <= SYSDATE THEN 1 ELSE 0 END AS IS_OPEN " +
+            "FROM PERFORMANCE WHERE PERFORMANCE_ID = ?",
+            new Object[] { performanceId });
+        ResultSet rs = jdbcUtil.executeQuery();
+        if (!rs.next()) return null;
+        return new PerformanceEntryInfo(rs.getString("APPROVAL_STATUS"), rs.getInt("IS_OPEN") == 1);
+    }
   
     // =====================================================================
     // 내부 공통 처리
