@@ -46,6 +46,13 @@ export async function deleteWishlist(wishlistId: number): Promise<void> {
   await client.delete(`/wishlist/${wishlistId}`)
 }
 
+// 위시 공연의 구역을 바꾼다 (null = 공연 전체, 공연은 바꿀 수 없다). 바뀐 내 위시 목록 전체를 돌려준다.
+// 없는 항목·남의 항목·없는 구역 404 NOT_FOUND, 같은 공연·구역 위시가 이미 있으면 409 CONFLICT (docs/API.md)
+export async function updateWishlist(wishlistId: number, sectorId: number | null): Promise<WishlistItem[]> {
+  const response = await client.put<WishlistItem[]>(`/wishlist/${wishlistId}`, { sectorId })
+  return response.data
+}
+
 export async function updateWishlistPriority(wishlistId: number, priority: number): Promise<WishlistItem[]> {
   const response = await client.put<WishlistItem[]>(`/wishlist/${wishlistId}/priority`, { priority })
   return response.data
