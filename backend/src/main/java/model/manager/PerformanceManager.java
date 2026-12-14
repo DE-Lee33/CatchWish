@@ -247,6 +247,15 @@ public class PerformanceManager {
         }
 
         if (isBlank(presale.codeValue())) {
+            if (isBlank(presale.codeValue())) {
+                throw bad("선예매 코드를 입력해 주세요.");
+            }
+            // DB에 저장할 때와 같은 기준으로 앞뒤 공백을 제거한 뒤 길이를 검사한다.
+            String codeValue = presale.codeValue().trim();
+            if (codeValue.length() > 50) {
+                throw bad("선예매 코드는 50자 이하여야 합니다.");
+            }
+            
             throw bad("선예매 코드를 입력해 주세요.");
         }
 
