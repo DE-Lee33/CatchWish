@@ -101,6 +101,10 @@ function PerformanceRegisterPage() {
 	    setError('선예매 코드를 입력해 주세요.')
 	    return
 	  }
+	  if (new TextEncoder().encode(presale.codeValue).length > 50) {
+		setError('선예매 코드가 너무 길어요. 길이를 줄여 주세요. (영문·숫자만 최대 50자, 한글만 최대 16자)')	    
+		return
+	  }
 
 	  if (
 	    !Number.isFinite(presale.startAt) ||
