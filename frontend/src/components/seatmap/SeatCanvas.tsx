@@ -33,6 +33,9 @@ function SeatCanvas({ layout, statuses }: SeatCanvasProps) {
   return (
     <div className="seat-canvas-frame">
       <canvas ref={canvasRef} className="seat-canvas" />
+      <button type="button" className="seat-canvas-fit" onClick={() => rendererRef.current?.fitToView()}>
+        화면에 맞춤
+      </button>
     </div>
   )
 }

@@ -596,6 +596,18 @@ button.seat:active:not(:disabled) {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.seat-canvas:active {
+  cursor: grabbing;
+}
+
+.seat-canvas-fit {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
 }
 
 @media (prefers-reduced-motion: reduce) {

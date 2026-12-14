@@ -16,6 +16,7 @@ function SeatMapLabPage() {
   return (
     <section className="seat-lab">
       <h1>좌석 맵 측정 (개발용)</h1>
+      <p>휠: 확대·축소 · 드래그: 이동</p>
       <div className="tab-track">
         {SEAT_COUNTS.map((count) => (
           <button key={count} type="button" aria-pressed={count === seatCount} disabled={count === seatCount} onClick={() => setSeatCount(count)}>

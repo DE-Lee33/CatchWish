@@ -5,6 +5,11 @@ import { computeSeatPositions } from './seatPosition.ts'
 const SEAT_SIZE = 0.7
 // 화면에 맞출 때 좌석 전체가 차지하는 비율
 const FIT_MARGIN = 0.95
+// 휠 한 칸(deltaY 100)에 약 16% 확대·축소
+const ZOOM_SPEED = 0.0015
+// 가장 크게 확대했을 때 좌석 한 칸의 화면 크기(px), 가장 작게는 화면에 맞춘 크기의 절반까지
+const MAX_SCALE = 60
+const MIN_ZOOM_RATIO = 0.5
 
 // Canvas 2D 좌석 맵 렌더러. React 밖에서 카메라와 그리기를 맡고, 바뀐 게 있을 때만 다음 프레임에 한 번 그린다
 export class CanvasSeatRenderer {
@@ -21,8 +26,12 @@ export class CanvasSeatRenderer {
   private scale = 1
   private offsetX = 0
   private offsetY = 0
+  // 화면에 맞췄을 때의 scale. 축소 한계의 기준
+  private fitScale = 1
   private needsFit = false
   private frameId = 0
+  // 드래그 중인 포인터와 직전 위치. 드래그 중이 아니면 null
+  private drag: { pointerId: number; lastX: number; lastY: number } | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d')
@@ -35,6 +44,12 @@ export class CanvasSeatRenderer {
       available: style.getPropertyValue('--seat-available').trim(),
       unavailable: style.getPropertyValue('--seat-unavailable').trim(),
     }
+    // 휠 기본 동작(페이지 스크롤)을 막아야 해서 passive: false
+    canvas.addEventListener('wheel', this.handleWheel, { passive: false })
+    canvas.addEventListener('pointerdown', this.handlePointerDown)
+    canvas.addEventListener('pointermove', this.handlePointerMove)
+    canvas.addEventListener('pointerup', this.handlePointerUp)
+    canvas.addEventListener('pointercancel', this.handlePointerUp)
   }
 
   // 배치·상태를 바꾸고, 다음 그리기 때 좌석 전체가 화면에 들어오게 맞춘다
@@ -55,9 +70,61 @@ export class CanvasSeatRenderer {
     this.requestDraw()
   }
 
-  // 예약된 그리기를 취소한다. 컴포넌트가 사라질 때 부른다
+  // 좌석 전체가 화면에 들어오게 카메라를 되돌린다. [화면에 맞춤] 버튼이 부른다
+  fitToView() {
+    this.needsFit = true
+    this.requestDraw()
+  }
+
+  // 예약된 그리기를 취소하고 이벤트 연결을 끊는다. 컴포넌트가 사라질 때 부른다
   destroy() {
     cancelAnimationFrame(this.frameId)
+    this.canvas.removeEventListener('wheel', this.handleWheel)
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown)
+    this.canvas.removeEventListener('pointermove', this.handlePointerMove)
+    this.canvas.removeEventListener('pointerup', this.handlePointerUp)
+    this.canvas.removeEventListener('pointercancel', this.handlePointerUp)
+  }
+
+  // 휠: 커서 아래 지점을 기준으로 확대·축소. 줄 단위로 오는 브라우저(Firefox)는 픽셀로 바꾼다
+  private readonly handleWheel = (event: WheelEvent) => {
+    event.preventDefault()
+    const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
+    const rect = this.canvas.getBoundingClientRect()
+    this.zoomAt(event.clientX - rect.left, event.clientY - rect.top, Math.exp(-delta * ZOOM_SPEED))
+  }
+
+  // 화면 점 (screenX, screenY) 아래에 있던 월드 지점이 확대 후에도 그 자리에 남도록 offset을 다시 계산한다
+  private zoomAt(screenX: number, screenY: number, factor: number) {
+    const nextScale = Math.min(Math.max(this.scale * factor, this.fitScale * MIN_ZOOM_RATIO), MAX_SCALE)
+    const worldX = (screenX - this.offsetX) / this.scale
+    const worldY = (screenY - this.offsetY) / this.scale
+    this.scale = nextScale
+    this.offsetX = screenX - worldX * nextScale
+    this.offsetY = screenY - worldY * nextScale
+    this.requestDraw()
+  }
+
+  // 드래그 시작. 포인터를 캔버스에 붙잡아 캔버스 밖으로 나가도 이동이 이어지게 한다
+  private readonly handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return
+    this.canvas.setPointerCapture(event.pointerId)
+    this.drag = { pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY }
+  }
+
+  // 드래그 중이면 움직인 만큼 카메라를 옮긴다
+  private readonly handlePointerMove = (event: PointerEvent) => {
+    if (!this.drag || event.pointerId !== this.drag.pointerId) return
+    this.offsetX += event.clientX - this.drag.lastX
+    this.offsetY += event.clientY - this.drag.lastY
+    this.drag.lastX = event.clientX
+    this.drag.lastY = event.clientY
+    this.requestDraw()
+  }
+
+  // 드래그 끝
+  private readonly handlePointerUp = (event: PointerEvent) => {
+    if (this.drag?.pointerId === event.pointerId) this.drag = null
   }
 
   // 같은 프레임 안에 여러 번 불려도 그리기는 다음 프레임에 한 번만 한다
@@ -85,6 +152,7 @@ export class CanvasSeatRenderer {
     this.scale = Math.min(this.width / (maxX - minX + 1), this.height / (maxY - minY + 1)) * FIT_MARGIN
     this.offsetX = this.width / 2 - ((minX + maxX) / 2) * this.scale
     this.offsetY = this.height / 2 - ((minY + maxY) / 2) * this.scale
+    this.fitScale = this.scale
   }
 
   // 좌석 전체를 그린다. 최적화 없이 매번 전부 그리는 기준 판 (컬링·LOD는 P7)
