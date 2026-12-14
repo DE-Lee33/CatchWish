@@ -59,7 +59,10 @@ function BookingHistoryList() {
                       </li>
                     ))}
                   </ul>
-                  <p>합계 {totalPrice(booking).toLocaleString('ko-KR')}원</p>  
+                  <p>합계 {totalPrice(booking).toLocaleString('ko-KR')}원</p>
+                  <Link to={`/bookings/${booking.bookingId}`} className="button">
+                    상세 보기
+                  </Link>
                 </article>
               </li>
             ))}
