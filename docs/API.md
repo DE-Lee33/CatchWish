@@ -247,10 +247,16 @@
 
 공연 등록(M9)과 좌석 배치(M20)를 **한 번의 요청, 한 트랜잭션**으로 저장합니다. 공연은 심사중(`P`) 상태로 생성되고, 중간에 실패하면 DB는 롤백되고 이미 저장된 파일도 삭제됩니다. 좌석 상태는 항상 `AVAILABLE`로 서버가 고정합니다.
 
-- 요청: `multipart/form-data` (파트 3개)
+- 요청: `multipart/form-data` (최대 파트 3개)
   - `data` 필수 · 공연 정보 JSON, **파트 Content-Type을 `application/json`으로 지정** · [PerformanceRegisterRequest](#performanceregisterrequest)
+  	- `presale` 선택 · 선예매를 설정할 때만 보냅니다.
+      - `codeValue`: 선예매 인증에 사용할 코드
+      - `seatLimit` 선택 · 선예매 기간의 1인 최대 예매 매수. 1 이상 `maxTicketsPerMember` 이하의 정수이며, 생략하면 `maxTicketsPerMember`를 사용합니다.
+      - `startAt`, `endAt`: 선예매 시작·종료 시각(epoch 밀리초)
+      - 선예매 시작은 종료보다 앞서야 하며, 종료는 일반예매 오픈 시각과 같거나 그보다 앞서야 합니다.
   - `proof` 필수 · 대관 증빙 · pdf/jpg/jpeg/png · 10MB 이하
   - `poster` 선택 · 포스터 · jpg/jpeg/png/webp · 5MB 이하
+  - 1인 최대 예매 매수(`maxTicketsPerMember`)는 같은 공연의 선예매와 일반예매를 합산하여 적용합니다.
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
@@ -370,6 +376,7 @@
 로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
 - 요청: 없음
 - 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
+	- `notificationType`: `BOOKING_OPEN`(일반예매 오픈), `PRESALE_OPEN`(선예매 오픈), `CANCEL`(취소표 재오픈)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 
 ---
@@ -613,6 +620,12 @@
   description: string
   runningTime: number              // 분, 1~9999
   maxTicketsPerMember: number      // 1~99
+  presale?: {                      // 선예매를 설정할 때만 보냄
+  codeValue: string                // 선예매 인증 코드
+  startAt: number                  // 선예매 시작 시각, epoch 밀리초
+  endAt: number                    // 선예매 종료 시각, epoch 밀리초
+  seatLimit?: number              // 선예매 1인 최대 매수. 생략 시 maxTicketsPerMember
+  }
   showAt: string                   // 공연 일시. ISO 8601 + 오프셋, 예: "2026-12-25T19:00:00+09:00" (오프셋 없으면 UTC로 해석됨)
   bookingOpenAt: string            // showAt과 같은 형식, showAt보다 앞서야 함
   cancelDeadlineAt: string         // showAt과 같은 형식, showAt 이전(같아도 됨)

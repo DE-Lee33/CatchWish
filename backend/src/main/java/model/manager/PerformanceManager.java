@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.sql.Timestamp;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -28,6 +29,9 @@ import model.dto.PerformanceRegisterRequest.GradeInput;
 import model.dto.PerformanceRegisterRequest.RentalInput;
 import model.storage.FileStorage;
 import model.storage.StoredFile;
+import model.dao.PresaleCodeDAO;
+import model.domain.PresaleCode;
+import model.dto.PerformanceRegisterRequest.PresaleInput;
 
 @Service
 public class PerformanceManager {
@@ -38,16 +42,19 @@ public class PerformanceManager {
     private final SeatManager seatManager;
     private final FileStorage fileStorage;
     private final BookingOpenNotificationScheduler bookingOpenNotificationScheduler;
+    private final PresaleCodeDAO presaleCodeDAO;
 
     public PerformanceManager(
             PerformanceDAO performanceDAO, 
             SeatManager seatManager, 
             FileStorage fileStorage,
-            BookingOpenNotificationScheduler bookingOpenNotificationScheduler) {
+            BookingOpenNotificationScheduler bookingOpenNotificationScheduler,
+            PresaleCodeDAO presaleCodeDAO) {
         this.performanceDAO = performanceDAO;
         this.seatManager = seatManager;
         this.fileStorage = fileStorage;
         this.bookingOpenNotificationScheduler = bookingOpenNotificationScheduler;
+        this.presaleCodeDAO = presaleCodeDAO;
     }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
@@ -161,6 +168,21 @@ public class PerformanceManager {
             seatManager.createLayout(jdbcUtil, perfId, req.getVenueTemplateId(),
                     req.getVenueName(), req.getVenueAddress(), req.getLayout(), gradeIdByKey);
 
+            // 선예매를 선택했으면 새 공연 번호로 코드를 저장한다.
+            PresaleInput presale = req.getPresale();
+            if (presale != null) {
+                PresaleCode code = new PresaleCode();
+                code.setPerformanceId(perfId);
+                code.setCodeValue(presale.codeValue().trim());
+                code.setSeatLimit(presaleSeatLimit(presale, req.getMaxTicketsPerMember()));
+                code.setStartAt(new Timestamp(presale.startAt()));
+                code.setEndAt(new Timestamp(presale.endAt()));
+
+                if (presaleCodeDAO.insertPresaleCode(jdbcUtil, code) != 1) {
+                    throw new IllegalStateException("선예매 코드를 저장하지 못했습니다.");
+                }
+            }
+            
             // 5. 대관 증빙: 롤백이 안 되는 파일 저장은 맨 뒤
             StoredFile proofFile = fileStorage.saveProof(proof);
             savedFiles.add(proofFile);
@@ -446,6 +468,7 @@ public class PerformanceManager {
             throw bad("템플릿을 불러왔다면 공연장 템플릿 정보가 필요합니다.");
 
         seatManager.validateLayout(r.getLayout(), gradeKeys);
+        validatePresale(r);
     }
 
     // 등록(M9)·수정(M10) 공통 검증: 공연 기본 정보, 일시, 대관 기간
@@ -479,9 +502,45 @@ public class PerformanceManager {
             throw bad("대관 기간이 공연 일시를 포함해야 합니다.");
     }
 
-    // 초 단위 비교: Oracle DATE는 밀리초가 없어서 DB 값과 요청 값을 그대로 비교하면 항상 다르다고 나온다
+    // 선예매를 설정한 경우에만 코드와 기간을 검사한다.
+    private void validatePresale(PerformanceRegisterRequest request) {
+        PresaleInput presale = request.getPresale();
+        if (presale == null) {
+            return;
+        }
+        
+        int seatLimit = presaleSeatLimit(presale, request.getMaxTicketsPerMember());
+        if (seatLimit < 1 || seatLimit > request.getMaxTicketsPerMember()) {
+            throw bad("선예매 1인 최대 매수는 1매 이상, 전체 1인 최대 매수 이하여야 합니다.");
+        }
+        
+        if (isBlank(presale.codeValue())) {
+            throw bad("선예매 코드를 입력해 주세요.");
+        }
+
+        String codeValue = presale.codeValue().trim();
+        if (codeValue.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 50) {
+            throw bad("선예매 코드는 50바이트 이하여야 합니다.");
+        }
+
+        Long startAt = presale.startAt();
+        Long endAt = presale.endAt();
+        if (startAt == null || endAt == null || startAt >= endAt) {
+            throw bad("선예매 시작 시각은 종료 시각보다 앞서야 합니다.");
+        }
+
+        if (endAt > request.getBookingOpenAt().getTime()) {
+            throw bad("선예매 종료 시각은 일반 예매 오픈 시각을 넘을 수 없습니다.");
+        }
+    }
+
+    // Oracle DATE는 밀리초를 저장하지 않으므로 초 단위로 비교한다.
     private boolean differs(Date a, Date b) {
         return Math.floorDiv(a.getTime(), 1000L) != Math.floorDiv(b.getTime(), 1000L);
+    }
+
+    private int presaleSeatLimit(PresaleInput presale, int maxTicketsPerMember) {
+        return presale.seatLimit() == null ? maxTicketsPerMember : presale.seatLimit();
     }
 
     private ApiException bad(String message) {

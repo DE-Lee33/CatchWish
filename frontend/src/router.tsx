@@ -17,6 +17,7 @@ import PerformanceListPage from './pages/PerformanceListPage.tsx'
 import PerformanceRegisterPage from './pages/PerformanceRegisterPage.tsx'
 import QueuePage from './pages/QueuePage.tsx'
 import SearchResultPage from './pages/SearchResultPage.tsx'
+import SeatMapLabPage from './pages/SeatMapLabPage.tsx'
 import SeatSelectPage from './pages/SeatSelectPage.tsx'
 import SignupPage from './pages/SignupPage.tsx'
 
@@ -49,6 +50,8 @@ export const router = createBrowserRouter([
       { path: '/bookings/:bookingId/payment', element: <PaymentPage /> },
       { path: '/bookings/:bookingId/complete', element: <BookingCompletePage /> },
       { path: '/admin/reviews', element: <AdminReviewPage /> },
+      // 개발용 좌석 맵 측정 페이지. 메뉴 링크 없이 주소로만 들어간다 (라우트 명세 밖)
+      { path: '/lab/seat-map', element: <SeatMapLabPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
