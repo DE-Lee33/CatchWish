@@ -1,3 +1,7 @@
+-- DB 반영 완료. 재실행 금지
+-- 반영 내용: NOTIFICATION.PERFORMANCE_ID 컬럼 추가
+-- 기존 알림에 연결된 취소표 일정 또는 위시에서 공연 ID를 조회해 보완
+
 -- 위시를 해제한 뒤에도 알림이 연결된 공연을 찾을 수 있도록 공연 ID를 저장한다.
 ALTER TABLE NOTIFICATION ADD (PERFORMANCE_ID NUMBER);
 
