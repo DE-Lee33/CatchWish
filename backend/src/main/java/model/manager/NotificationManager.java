@@ -125,4 +125,45 @@ public class NotificationManager {
     public void markNotificationRead(long notificationId, long memberId) {
         notificationDAO.updateReadStatus(notificationId, memberId);
     }
+    
+    // 공연 등록이 끝난 뒤 스케줄러가 예약할 선예매 시작 시각을 가져온다.
+    public Timestamp findFuturePresaleOpenTime(long performanceId) throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            return notificationDAO.findFuturePresaleOpenTime(jdbcUtil, performanceId);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
+
+    // 예약 시각에 실행된다. 발송 조건을 확인하고 같은 연결에서 알림을 저장한다.
+    public void publishPresaleOpenNotifications(long performanceId, Timestamp openAt)
+            throws Exception {
+        JDBCUtil tx = new JDBCUtil();
+        try {
+            if (notificationDAO.lockPresaleOpenPerformance(tx, performanceId, openAt)) {
+                notificationDAO.insertOpenNotifications(
+                        tx, performanceId, openAt, "PRESALE_OPEN");
+            }
+            tx.commit();
+        } catch (Exception e) {
+            try {
+                tx.rollback();
+            } catch (SQLException rollbackError) {
+                e.addSuppressed(rollbackError);
+            }
+            throw e;
+        } finally {
+            tx.close();
+        }
+    }
+    
+    public List<BookingOpenTime> findFuturePresaleOpenTimes() throws Exception {
+        JDBCUtil jdbcUtil = new JDBCUtil();
+        try {
+            return notificationDAO.findFuturePresaleOpenTimes(jdbcUtil);
+        } finally {
+            jdbcUtil.close();
+        }
+    }
 }
