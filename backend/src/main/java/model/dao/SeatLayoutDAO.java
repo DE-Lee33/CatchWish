@@ -168,6 +168,20 @@ public class SeatLayoutDAO {
          jdbcUtil.executeUpdate();
          return sectorId;
      }
+     
+     // 트랜잭션 참여용 (M21): 이 공연 구역에 속한 좌석 전부 삭제
+     public int deleteSeatsByPerformanceId(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+         String sql = "DELETE FROM seat WHERE sector_id IN (SELECT sector_id FROM sector WHERE performance_id = ?)";
+         jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId });
+         return jdbcUtil.executeUpdate();
+     }
+
+     // 트랜잭션 참여용 (M21): 이 공연의 구역 전부 삭제 (좌석을 먼저 지운 뒤 호출)
+     public int deleteSectorsByPerformanceId(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+         String sql = "DELETE FROM sector WHERE performance_id = ?";
+         jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId });
+         return jdbcUtil.executeUpdate();
+     }
     
      /** 시퀀스 다음 값 조회 (PerformanceDAO의 것과 동일) */
      private long nextSequence(JDBCUtil jdbcUtil, String sequenceName) throws Exception {

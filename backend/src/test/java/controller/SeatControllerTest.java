@@ -22,6 +22,7 @@ import common.auth.LoginMember;
 import common.auth.LoginSession;
 import common.error.GlobalExceptionHandler;
 import model.dto.PerformanceSeatsResponse;
+import model.manager.PerformanceManager;
 import model.manager.SeatManager;
 
 public class SeatControllerTest {
@@ -48,7 +49,11 @@ public class SeatControllerTest {
     @Before
     public void setUp() {
         seatManager = new StubSeatManager();
-        mockMvc = MockMvcBuilders.standaloneSetup(new SeatController(seatManager))
+
+        PerformanceManager performanceManager = new PerformanceManager(null, seatManager, null, null, null);
+
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                new SeatController(seatManager, performanceManager))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .addInterceptors(new LoginCheckInterceptor())
                 .build();

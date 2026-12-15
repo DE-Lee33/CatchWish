@@ -35,3 +35,29 @@ export async function fetchPerformanceSeats(performanceId: string): Promise<Perf
   const response = await client.get<PerformanceSeats>(`/performances/${encodeURIComponent(performanceId)}/seats`)
   return response.data
 }
+
+// 공연 등록자가 수정 화면에서 기존 구역과 좌석을 불러온다.
+export async function fetchEditableSeatLayout(performanceId: string): Promise<PerformanceSeats>  {
+  const { data } = await client.get<PerformanceSeats>(
+    `/performances/${encodeURIComponent(performanceId)}/seats/edit`,
+  )
+  return data
+}
+
+// 수정한 구역과 좌석을 기존 공연에 저장한다.
+export async function updatePerformanceSeatLayout(
+  performanceId: string,
+  data: {
+    sectors: {
+      sectorName: string
+      gradeId: number
+      seats: {
+        rowNum: string
+        columnNum: number
+        seatNumber: string
+      }[]
+    }[]
+  },
+): Promise<void> {
+  await client.put(`/performances/${encodeURIComponent(performanceId)}/seats`, data)
+}

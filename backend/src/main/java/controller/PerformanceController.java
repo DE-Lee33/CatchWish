@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -79,4 +80,18 @@ public class PerformanceController {
         long id = performanceManager.registerPerformance(memberId, req, proof, poster);
         return ResponseEntity.status(201).body(Map.of("performanceId", id));
     }
+    
+     // 등록자 확인은 Manager가 한다 (남의 공연은 404). proof·poster는 바꿀 때만 보낸다
+     @LoginRequired
+     @PutMapping(value = "/{performanceId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+     public ResponseEntity<Void> update(
+             @PathVariable long performanceId,
+             @RequestPart("data") PerformanceRegisterRequest req,
+             @RequestPart(value = "proof", required = false) MultipartFile proof,
+             @RequestPart(value = "poster", required = false) MultipartFile poster,
+             HttpServletRequest request) throws Exception {
+         long memberId = LoginSession.require(request).memberId();
+         performanceManager.update(memberId, performanceId, req, proof, poster);
+         return ResponseEntity.noContent().build();
+     }
 }

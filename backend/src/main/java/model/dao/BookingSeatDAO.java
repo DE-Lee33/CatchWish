@@ -10,6 +10,19 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class BookingSeatDAO {
+    /** M21 안전장치: 이 공연의 좌석이 예매(선점·취소 포함)에 한 번이라도 쓰였는지 센다. 조회만이라 commit 없음 */
+    public int countByPerformanceId(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT COUNT(*) FROM booking_seat bs "
+            + "JOIN seat s ON bs.seat_id = s.seat_id "
+            + "JOIN sector sc ON s.sector_id = sc.sector_id "
+            + "WHERE sc.performance_id = ?",
+            new Object[] { performanceId });
+        ResultSet rs = jdbcUtil.executeQuery();
+        rs.next();
+        return rs.getInt(1);
+    }
+    
     /**
      * 취소/만료 예매의 좌석을 예매 가능(A)으로 복원한다. (단독용: 한 번에 commit)
      * - 환불 과정 구현 전까지는 취소 예매의 B 좌석도 즉시 A로 복원한다.
