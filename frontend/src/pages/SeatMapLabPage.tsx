@@ -11,6 +11,7 @@ const STATUS_SEED = 42
 function SeatMapLabPage() {
   const [seatCount, setSeatCount] = useState(66_704)
   const [selectedSeatIds, setSelectedSeatIds] = useState<ReadonlySet<number>>(new Set())
+  const [lod, setLod] = useState(true)
   const layout = useMemo(() => generateStadiumLayout(seatCount), [seatCount])
   const statuses = useMemo(() => generateSeatStatus(layout, BOOKED_RATIO, STATUS_SEED), [layout])
 
@@ -33,7 +34,7 @@ function SeatMapLabPage() {
   return (
     <section className="seat-lab">
       <h1>좌석 맵 측정 (개발용)</h1>
-      <p>휠: 확대·축소 · 드래그: 이동 · 클릭: 선택 — 선택 {selectedSeatIds.size}석</p>
+      <p>휠: 확대·축소 · 드래그: 이동 · 클릭: 선택 (멀리서는 구역, 확대하면 좌석) — 선택 {selectedSeatIds.size}석</p>
       <div className="tab-track">
         {SEAT_COUNTS.map((count) => (
           <button key={count} type="button" aria-pressed={count === seatCount} disabled={count === seatCount} onClick={() => changeSeatCount(count)}>
@@ -41,7 +42,10 @@ function SeatMapLabPage() {
           </button>
         ))}
       </div>
-      <SeatCanvas layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} onSeatClick={toggleSeat} />
+      <label>
+        <input type="checkbox" checked={lod} onChange={(event) => setLod(event.target.checked)} /> LOD (끄면 항상 좌석 전체를 그림)
+      </label>
+      <SeatCanvas layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} lod={lod} onSeatClick={toggleSeat} />
     </section>
   )
 }

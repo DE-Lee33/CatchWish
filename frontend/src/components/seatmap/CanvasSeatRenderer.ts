@@ -1,5 +1,5 @@
-import type { SeatMapLayout, SeatStatusMap } from './seatMapTypes.ts'
-import { computeSeatPositions } from './seatPosition.ts'
+import type { SeatMapLayout, SeatStatusMap, SectorOutline } from './seatMapTypes.ts'
+import { computeSeatPositions, computeSectorOutlines } from './seatPosition.ts'
 
 // 좌석 사각형 한 변(좌석 간격 1 기준). 호 구역에서 비스듬히 이웃한 좌석(대각 거리 √0.5 ≈ 0.707)과도 안 겹치게 0.7
 const SEAT_SIZE = 0.7
@@ -14,6 +14,15 @@ const MIN_ZOOM_RATIO = 0.5
 const CLICK_SLOP = 5
 // 클릭 지점에서 이 거리(좌석 칸) 안의 가장 가까운 좌석을 고른다. 좌석 간격이 1 이상이라 한 좌석만 걸린다
 const CLICK_RADIUS = 0.5
+// LOD 전환: 좌석 한 칸이 화면에서 이 크기(px)보다 작으면 좌석 대신 구역 도형을 그린다 (DECISIONS "구역 표시 방식")
+const LOD_SCALE = 6
+// 구역 이름 글자 크기(px)와 줄 사이 간격
+const LABEL_FONT_SIZE = 11
+const LABEL_LINE_GAP = 12
+// 이름 자리가 화면 밖으로 이만큼(px) 넘게 나가면 쓰지 않는다
+const LABEL_MARGIN = 60
+// 남은 좌석이 적은 구역도 보이도록 하는 구역 색 최소 진하기
+const MIN_SECTOR_ALPHA = 0.3
 
 // 공간 격자 칸 (cellX, cellY)를 숫자 키 하나로 만든다. 좌표가 ±32768칸 안이라고 본다
 function cellKey(cellX: number, cellY: number): number {
@@ -24,12 +33,21 @@ function cellKey(cellX: number, cellY: number): number {
 export class CanvasSeatRenderer {
   private readonly canvas: HTMLCanvasElement
   private readonly context: CanvasRenderingContext2D
-  private readonly colors: { available: string; unavailable: string; selected: string }
+  private readonly colors: { available: string; unavailable: string; selected: string; border: string; text: string; surface: string }
+  private readonly labelFont: string
   private readonly onSeatClick: (seatId: number) => void
   private layout: SeatMapLayout = { sectors: [], seats: [] }
   private statuses: SeatStatusMap = new Map()
   private positions: Float32Array = new Float32Array(0)
   private selectedSeatIds: ReadonlySet<number> = new Set()
+  // 구역 테두리와 그 Path2D(월드 좌표, 배치가 바뀔 때 한 번 만듦), 구역별 남은 좌석 수(예매 가능 A)
+  private outlines: SectorOutline[] = []
+  private sectorPaths: Path2D[] = []
+  // 구역이 가로로 넓은지(북·남 스탠드). 넓으면 이름을 두 줄, 좁으면 세 줄로 쓴다
+  private sectorWide: boolean[] = []
+  private sectorCounts = new Map<number, { available: number; total: number }>()
+  // false면 확대 정도와 상관없이 좌석을 전부 그린다 (P6 측정에서 최적화 전 기준선)
+  private lodEnabled = true
   // 공간 격자: 칸 크기 1(좌석 한 칸)마다 그 칸에 중심이 있는 좌석의 인덱스. 클릭한 좌석을 찾을 때 주변 칸만 본다
   private grid = new Map<number, number[]>()
   // 캔버스가 화면에서 차지하는 크기(CSS px)
@@ -58,7 +76,11 @@ export class CanvasSeatRenderer {
       available: style.getPropertyValue('--seat-available').trim(),
       unavailable: style.getPropertyValue('--seat-unavailable').trim(),
       selected: style.getPropertyValue('--seat-selected').trim(),
+      border: style.getPropertyValue('--seat-border').trim(),
+      text: style.getPropertyValue('--color-text').trim(),
+      surface: style.getPropertyValue('--color-surface').trim(),
     }
+    this.labelFont = `${LABEL_FONT_SIZE}px ${style.fontFamily}`
     // 휠 기본 동작(페이지 스크롤)을 막아야 해서 passive: false
     canvas.addEventListener('wheel', this.handleWheel, { passive: false })
     canvas.addEventListener('pointerdown', this.handlePointerDown)
@@ -73,6 +95,25 @@ export class CanvasSeatRenderer {
     this.statuses = statuses
     this.positions = computeSeatPositions(layout)
     this.buildGrid()
+    this.outlines = computeSectorOutlines(layout)
+    this.sectorPaths = this.outlines.map(({ points }) => {
+      const path = new Path2D()
+      for (let i = 0; i < points.length; i += 2) path.lineTo(points[i], points[i + 1])
+      path.closePath()
+      return path
+    })
+    this.sectorWide = this.outlines.map(({ points }) => {
+      const xs = points.filter((_, index) => index % 2 === 0)
+      const ys = points.filter((_, index) => index % 2 === 1)
+      return Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys)
+    })
+    this.sectorCounts = new Map()
+    for (const seat of layout.seats) {
+      const count = this.sectorCounts.get(seat.sectorId) ?? { available: 0, total: 0 }
+      count.total++
+      if (statuses.get(seat.seatId) === 'A') count.available++
+      this.sectorCounts.set(seat.sectorId, count)
+    }
     this.needsFit = true
     this.requestDraw()
   }
@@ -80,6 +121,12 @@ export class CanvasSeatRenderer {
   // 선택된 좌석을 바꾼다. 어떤 좌석을 고를 수 있는지는 부르는 쪽이 정한다
   setSelection(selectedSeatIds: ReadonlySet<number>) {
     this.selectedSeatIds = selectedSeatIds
+    this.requestDraw()
+  }
+
+  // LOD를 켜고 끈다. 측정 페이지의 토글이 부른다
+  setLodEnabled(enabled: boolean) {
+    this.lodEnabled = enabled
     this.requestDraw()
   }
 
@@ -152,7 +199,8 @@ export class CanvasSeatRenderer {
     if (this.drag?.pointerId !== event.pointerId) return
     const clicked = event.type === 'pointerup' && this.drag.moved < CLICK_SLOP
     this.drag = null
-    if (!clicked) return
+    // 구역 모드에서는 좌석이 너무 작아 좌석을 고르지 않는다
+    if (!clicked || this.showsSectors()) return
     const rect = this.canvas.getBoundingClientRect()
     const seatId = this.seatAt(event.clientX - rect.left, event.clientY - rect.top)
     if (seatId !== null) this.onSeatClick(seatId)
@@ -200,6 +248,11 @@ export class CanvasSeatRenderer {
     })
   }
 
+  // 지금 확대 정도에서 좌석 대신 구역 도형을 그리는지
+  private showsSectors(): boolean {
+    return this.lodEnabled && this.scale < LOD_SCALE
+  }
+
   // 좌석 전체를 감싸는 상자가 화면 가운데에 꽉 차게 카메라를 맞춘다
   private fit() {
     let minX = Infinity
@@ -219,7 +272,7 @@ export class CanvasSeatRenderer {
     this.fitScale = this.scale
   }
 
-  // 좌석 전체를 그린다. 최적화 없이 매번 전부 그리는 기준 판 (컬링·LOD는 P7)
+  // 멀리서는 구역 도형과 이름·남은 좌석 수, 확대하면 좌석과 구역 이름을 그린다. 화면 밖도 전부 그림 (컬링은 P8)
   private draw() {
     if (this.width === 0 || this.height === 0) return
     if (this.needsFit) {
@@ -232,7 +285,34 @@ export class CanvasSeatRenderer {
     context.clearRect(0, 0, this.canvas.width, this.canvas.height)
     context.setTransform(ratio * this.scale, 0, 0, ratio * this.scale, ratio * this.offsetX, ratio * this.offsetY)
 
-    // 색마다 Path2D 하나에 모아 fill을 색 수만큼만 부른다. 좌석마다 fillStyle을 바꾸며 그리면 호출 수가 좌석 수만큼 늘어난다
+    const showsSectors = this.showsSectors()
+    if (showsSectors) this.drawSectors()
+    else this.drawSeats()
+
+    // 글자는 확대와 상관없이 같은 크기로 보이게 화면 좌표(CSS px)로 쓴다
+    context.setTransform(ratio, 0, 0, ratio, 0, 0)
+    this.drawLabels(showsSectors)
+  }
+
+  // 구역마다 도형 하나. 남은 좌석 비율이 높을수록 진하고, 매진이면 예매 불가 색
+  private drawSectors() {
+    const context = this.context
+    context.lineWidth = 1 / this.scale
+    context.strokeStyle = this.colors.border
+    this.outlines.forEach((outline, index) => {
+      const count = this.sectorCounts.get(outline.sectorId)!
+      const remaining = count.available / count.total
+      context.globalAlpha = remaining === 0 ? 1 : MIN_SECTOR_ALPHA + (1 - MIN_SECTOR_ALPHA) * remaining
+      context.fillStyle = remaining === 0 ? this.colors.unavailable : this.colors.available
+      context.fill(this.sectorPaths[index])
+      context.globalAlpha = 1
+      context.stroke(this.sectorPaths[index])
+    })
+  }
+
+  // 좌석 전체. 색마다 Path2D 하나에 모아 fill을 색 수만큼만 부른다. 좌석마다 fillStyle을 바꾸며 그리면 호출 수가 좌석 수만큼 늘어난다
+  private drawSeats() {
+    const context = this.context
     const available = new Path2D()
     const unavailable = new Path2D()
     const selected = new Path2D()
@@ -248,5 +328,35 @@ export class CanvasSeatRenderer {
     context.fill(available)
     context.fillStyle = this.colors.selected
     context.fill(selected)
+  }
+
+  // 구역 이름. 구역 모드는 가운데에 이름·남은 좌석 수(구역 모양 따라 두세 줄), 좌석 모드는 좌석을 가리지 않게 첫 행 앞 통로에 이름만
+  private drawLabels(showsSectors: boolean) {
+    const context = this.context
+    context.font = this.labelFont
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.lineWidth = 3
+    context.lineJoin = 'round'
+    context.strokeStyle = this.colors.surface
+    context.fillStyle = this.colors.text
+    const sectorById = new Map(this.layout.sectors.map((sector) => [sector.sectorId, sector]))
+    this.outlines.forEach((outline, outlineIndex) => {
+      const worldX = showsSectors ? outline.centerX : outline.frontX
+      const worldY = showsSectors ? outline.centerY : outline.frontY
+      const x = worldX * this.scale + this.offsetX
+      const y = worldY * this.scale + this.offsetY
+      if (x < -LABEL_MARGIN || x > this.width + LABEL_MARGIN || y < -LABEL_MARGIN || y > this.height + LABEL_MARGIN) return
+      const name = sectorById.get(outline.sectorId)!.sectorName
+      const available = `${this.sectorCounts.get(outline.sectorId)!.available}석`
+      // 구역 모드: 가로로 넓은 구역은 "1층 북3 / 312석", 좁은 구역은 "1층 / 북3 / 312석"
+      let lines = [name]
+      if (showsSectors) lines = this.sectorWide[outlineIndex] ? [name, available] : [...name.split(' '), available]
+      lines.forEach((line, index) => {
+        const lineY = y + (index - (lines.length - 1) / 2) * LABEL_LINE_GAP
+        context.strokeText(line, x, lineY)
+        context.fillText(line, x, lineY)
+      })
+    })
   }
 }
