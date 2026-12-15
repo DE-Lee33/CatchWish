@@ -15,7 +15,7 @@ import { generateSeatStatus, generateStadiumLayout } from '../components/seatmap
 const SEAT_COUNTS = [10_000, 66_704, 100_000]
 const BOOKED_RATIO = 0.3
 const STATUS_SEED = 42
-// DOM 기준선에는 위시 구역 표시가 없다
+// 측정 페이지에는 위시 구역이 없다
 const NO_WISH_SECTORS: ReadonlySet<number> = new Set()
 
 // canvas = 지금 Canvas 렌더러, dom = 기존 예매 화면의 DOM 좌석 맵(SeatLayout, 측정 기준선 D2)
@@ -145,7 +145,7 @@ function SeatMapLabPage() {
       )}
       <div ref={mapRef}>
         {renderer === 'canvas' ? (
-          <SeatCanvas key={renderKey} layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} lod={lod} culling={culling} onSeatClick={toggleSeat} />
+          <SeatCanvas key={renderKey} layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} wishSectorIds={NO_WISH_SECTORS} lod={lod} culling={culling} onSeatClick={toggleSeat} />
         ) : (
           <SeatLayout key={renderKey} seatList={gridSeats} selectedSeatIds={selectedSeatIds} onSelect={toggleSeat} wishSectorIds={NO_WISH_SECTORS} />
         )}
