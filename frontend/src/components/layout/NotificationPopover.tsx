@@ -132,20 +132,25 @@ export default function NotificationPopover() {
 			{state.items.map((item) => {
 			  const isBookingOpen = item.notificationType === 'BOOKING_OPEN'
 			  const isCancel = item.notificationType === 'CANCEL'
+			  const isPresaleOpen = item.notificationType === 'PRESALE_OPEN'
 
-			  const title = isBookingOpen
-			    ? '예매 오픈 안내'
-			    : isCancel
-			      ? '취소표 재오픈 안내'
-			      : '공연 알림'
+			  const title = isPresaleOpen
+			    ? '선예매 오픈 안내'
+			    : isBookingOpen
+			      ? '예매 오픈 안내'
+			      : isCancel
+			        ? '취소표 재오픈 안내'
+			        : '공연 알림'
 
 			  // 공연명이 있으면 알림 유형에 맞는 본문을 표시한다.
 			  const description = item.performanceName && (
-			    isBookingOpen
-			      ? `${item.performanceName}의 일반 예매가 열렸어요.`
-			      : isCancel
-			        ? `${item.performanceName}의 취소표가 곧 열려요.`
-			        : item.performanceName
+				isPresaleOpen
+				    ? `${item.performanceName}의 선예매가 열렸어요.`
+				    : isBookingOpen
+				      ? `${item.performanceName}의 일반 예매가 열렸어요.`
+				      : isCancel
+				        ? `${item.performanceName}의 취소표가 곧 열려요.`
+				        : item.performanceName
 			  )
 
 			  const content = (
