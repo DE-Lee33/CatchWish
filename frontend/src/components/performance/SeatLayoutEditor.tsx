@@ -22,9 +22,10 @@ type Props = {
   draft: SeatLayoutDraft
   grades: Grade[]
   onChange: (draft: SeatLayoutDraft) => void
+  editMode?: boolean
 }
 
-function SeatLayoutEditor({ draft, grades, onChange }: Props) {
+function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) {
   const nextId = useRef(1)
   const [templates, setTemplates] = useState<VenueTemplate[] | null>(null)
   const [selectedId, setSelectedId] = useState('')
@@ -186,6 +187,8 @@ function SeatLayoutEditor({ draft, grades, onChange }: Props) {
         </p>
       )}
 
+	  {!editMode && (
+	    <>
       <div>
         <label>
           배치도 이름{' '}
@@ -206,6 +209,8 @@ function SeatLayoutEditor({ draft, grades, onChange }: Props) {
         />
         템플릿으로 공유
       </label>
+	   </>
+	  )}
 
       {draft.sectors.map((sector) => {
         const rows = new Map<string, Seat[]>()

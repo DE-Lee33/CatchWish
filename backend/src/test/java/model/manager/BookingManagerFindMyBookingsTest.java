@@ -34,8 +34,8 @@ public class BookingManagerFindMyBookingsTest {
 	}
 
 	private final FakeBookingDAO bookingDAO = new FakeBookingDAO();
-	private final BookingManager bookingManager = new BookingManager(bookingDAO, null);
-
+	private final BookingManager bookingManager = new BookingManager(bookingDAO, null, null);
+	
 	private void addBooking(long bookingId, BookingStatus status) {
 		bookingDAO.bookings.add(new BookingResponseDTO(bookingId, 1L, "공연", status, null));
 	}

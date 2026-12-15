@@ -61,6 +61,7 @@
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
+| M21 | GET | `/api/performances/{performanceId}/seats/edit` | 수정용 기존 좌석 배치 조회 | 로그인 · 등록자 본인 | 지우 |
 | M34 | PUT | `/api/wishlist/{id}` | 위시리스트 수정 (구역 변경) | 로그인 | 다은 |
 | M16 | GET | `/api/bookings/{bookingId}` | 예매 상세 (좌석 포함) | 로그인 | 다은 |
 | M17 | POST | `/api/bookings/{bookingId}/cancel` | 예매 취소 (환불 계좌 저장, 좌석 취소 대기) | 로그인 | 다은 |
@@ -239,6 +240,7 @@
 로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ performance: Performance, gradeList: SeatGrade[] }`. [Performance](#performance), [SeatGrade](#seatgrade). gradeList는 비싼 등급부터
+  - 등록자 본인이 조회하면 `rental`에 기존 대관 시작·종료 시각(`rentalStartAt`, `rentalEndAt`)을 epoch 밀리초로 반환합니다. 조회할 수 있는 대관 기간이 없으면 `rental`은 `null`이거나 생략됩니다.
 - 오류: `404 NOT_FOUND` 없는 공연, 또는 미승인 공연을 등록자가 아닌 사람(비로그인 포함)이 볼 때 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ### `POST /api/performances` 공연 등록
@@ -299,6 +301,15 @@
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순. myBookedCount는 로그인한 회원이 이 공연에서 이미 확정(`C`)한 좌석 수(선점 API 매수 검사와 같은 기준)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+
+### `GET /api/performances/{performanceId}/seats/edit` 수정용 좌석 배치 조회
+
+공연 등록자 본인이 일반예매 오픈 전에 기존 구역과 좌석을 조회합니다. 마이페이지의 공연 수정 화면에서 사용하며, 예매 대기열 입장 권한은 필요하지 않습니다.
+
+- 경로: `performanceId` number 필수
+- 요청: 없음
+- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 공연, 등록자가 아님 또는 좌석 배치도가 없음 · `409 CONFLICT` 일반예매 오픈 이후
 
 ### `PUT /api/performances/{performanceId}/seats` 공연 좌석 구조 수정
 
