@@ -1,7 +1,7 @@
-// 좌석 위치 계산(P2) 완료 조건 체크. 실행: npm run check:seatmap (Node 24가 TS를 바로 실행)
+// 좌석 위치 계산(P2)·생성기(P3)·구역 테두리(P5) 완료 조건 체크. 실행: npm run check:seatmap (Node 24가 TS를 바로 실행)
 import assert from 'node:assert/strict'
 import type { SeatMapLayout, SeatPlacement, SectorShape } from '../src/components/seatmap/seatMapTypes.ts'
-import { computeSeatPositions } from '../src/components/seatmap/seatPosition.ts'
+import { computeSeatPositions, computeSectorOutlines, isInsidePolygon } from '../src/components/seatmap/seatPosition.ts'
 import { generateSeatStatus, generateStadiumLayout } from '../src/components/seatmap/stadiumGenerator.ts'
 
 // Float32Array라 소수점 아래 오차가 생긴다
@@ -126,6 +126,50 @@ for (const seatCount of [10_000, 66_704, 100_000]) {
   assert.notDeepEqual(generateSeatStatus(layout, 0.3, 43), statuses, '다른 시드 → 다른 상태')
   const bookedRatio = [...statuses.values()].filter((status) => status === 'B').length / statuses.size
   assert.ok(Math.abs(bookedRatio - 0.3) < 0.01, `예매 비율 ${bookedRatio}`)
+}
+
+// 8. 구역 테두리: 직선 구역은 좌석 칸을 덮는 직사각형, 가운데·앞 이름 자리
+{
+  const [outline] = computeSectorOutlines({ sectors: [sector({})], seats: rectangleSeats(1, 1, 2, 1, 4) })
+  const expected = [-2, -0.5, 2, -0.5, 2, 1.5, -2, 1.5]
+  outline.points.forEach((value, index) => assertClose(value, expected[index], `직사각형 꼭짓점 (값 ${index})`))
+  assertClose(outline.centerX, 0, '가운데 x')
+  assertClose(outline.centerY, 0.5, '가운데 y')
+  assertClose(outline.frontX, 0, '앞 이름 자리 x')
+  assertClose(outline.frontY, -1.5, '앞 이름 자리 y')
+}
+
+// 9. 경기장: 구역마다 테두리 하나, 좌석은 자기 구역 테두리 안·다른 구역 테두리 밖, 가운데는 자기 구역 안, 앞 이름 자리는 어느 구역에도 안 걸림(통로)
+for (const seatCount of [10_000, 66_704, 100_000]) {
+  const layout = generateStadiumLayout(seatCount)
+  const positions = computeSeatPositions(layout)
+  const outlines = computeSectorOutlines(layout)
+  assert.equal(outlines.length, layout.sectors.length, `${seatCount}석 테두리 수`)
+  // 다른 구역 검사는 테두리를 감싼 상자에 든 구역만 다각형 검사한다
+  const boxes = outlines.map(({ points }) => {
+    const xs = points.filter((_, index) => index % 2 === 0)
+    const ys = points.filter((_, index) => index % 2 === 1)
+    return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+  })
+  const outlineIndex = new Map(outlines.map((outline, index) => [outline.sectorId, index]))
+  layout.seats.forEach((seat, seatIndex) => {
+    const [x, y] = point(positions, seatIndex)
+    outlines.forEach((outline, index) => {
+      const box = boxes[index]
+      if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) {
+        assert.notEqual(index, outlineIndex.get(seat.sectorId), `좌석 ${seat.seatId}이 자기 구역 상자 밖`)
+        return
+      }
+      const inside = isInsidePolygon(outline.points, x, y)
+      if (outline.sectorId === seat.sectorId) assert.ok(inside, `좌석 ${seat.seatId}이 자기 구역 테두리 밖`)
+      else assert.ok(!inside, `좌석 ${seat.seatId}이 구역 ${outline.sectorId} 테두리 안`)
+    })
+  })
+  outlines.forEach((outline) => {
+    assert.ok(isInsidePolygon(outline.points, outline.centerX, outline.centerY), `구역 ${outline.sectorId} 가운데`)
+    const blocked = outlines.find((other) => isInsidePolygon(other.points, outline.frontX, outline.frontY))
+    assert.equal(blocked, undefined, `구역 ${outline.sectorId} 앞 이름 자리가 구역 ${blocked?.sectorId} 안`)
+  })
 }
 
 console.log('seatMap check OK')
