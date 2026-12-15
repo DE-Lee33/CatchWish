@@ -41,7 +41,7 @@ public class AdminPerformanceControllerTest {
         String rejectedReason;
         RuntimeException toThrow;
 
-        StubManager() { super(null, null, null, null); }
+        StubManager() { super(null, null, null, null, null); }
 
         @Override
         public List<Performance> findPendingPerformances() {
