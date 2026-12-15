@@ -333,6 +333,71 @@ public class PerformanceManager {
         if (newPoster) fileStorage.deleteByWebPath(oldPosterUrl);
         if (newProof && oldProof != null) fileStorage.deleteByWebPath(oldProof.getFilePath());
     }
+    
+    // ===================== M11 삭제 =====================
+
+    /**
+     * M11 공연 삭제:
+     * 등록자 본인만, 예매 내역이 없을 때만 가능하다.
+     */
+    public void remove(long memberId, long performanceId) throws Exception {
+
+        Performance performance = performanceDAO.findById(performanceId);
+
+        if (performance == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+
+        if (performance.getRegistrantId() != memberId) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "삭제 권한이 없습니다.");
+        }
+
+        // 파일 삭제를 위해 기존 경로 확보
+        Long seatLayoutId = performanceDAO.findSeatLayoutId(performanceId);
+        VenueRentalProof proof = performanceDAO.findRentalProof(performanceId);
+
+        JDBCUtil jdbcUtil = new JDBCUtil();
+
+        try {
+            // 예매 내역 확인
+            if (performanceDAO.countBookings(jdbcUtil, performanceId) > 0) {
+                throw new ApiException(
+                    ErrorCode.CONFLICT,
+                    "삭제할 수 없습니다. 예매 내역이 있습니다."
+                );
+            }
+
+            // 종속 데이터 삭제
+            performanceDAO.deleteDependents(jdbcUtil, performanceId);
+
+            // 좌석, 구역, 배치도 삭제
+            seatManager.deleteSeatStructure(jdbcUtil, performanceId, seatLayoutId);
+
+            // 공연 삭제
+            if (performanceDAO.delete(jdbcUtil, performanceId) == 0) {
+                throw new ApiException(ErrorCode.NOT_FOUND);
+            }
+
+            jdbcUtil.commit();
+        } catch (Exception e) {
+            try {
+                jdbcUtil.rollback();
+            } catch (Exception ignore) {
+            }
+            throw e;
+        } finally {
+            jdbcUtil.close();
+        }
+
+        // 커밋 이후 파일 정리
+        fileStorage.deleteByWebPath(performance.getPosterUrl());
+        if (proof != null) {
+            fileStorage.deleteByWebPath(proof.getFilePath());
+        }
+
+        // 예매 오픈 알림 예약 취소
+        bookingOpenNotificationScheduler.reschedule(performanceId);
+    }
 
     // ===================== 검증 =====================
 

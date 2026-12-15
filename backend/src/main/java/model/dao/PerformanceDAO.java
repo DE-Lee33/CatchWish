@@ -16,6 +16,7 @@ import model.domain.enums.ApprovalStatus;
 import model.domain.enums.SeatStatus;
 import model.dto.MyPerformanceSummary;
 import model.mapper.PerformanceMapper;
+import model.dao.JDBCUtil;
 
 /**
  * 공연 DAO (PERFORMANCE, SEAT_GRADE, VENUE_RENTAL_PROOF 테이블)
@@ -357,19 +358,116 @@ public class PerformanceDAO {
     // ===================== M11 삭제 =====================
 
     /**
-     * M11 공연 삭제: 변경된 행 수를 반환
-     * SEAT_GRADE, VENUE_RENTAL_PROOF는 ON DELETE CASCADE로 함께 지워진다.
-     * 섹터·좌석이 등급을 참조하고 있으면 삭제가 막히므로, Manager에서 좌석·섹터(SeatDAO)를 먼저 지워야 한다.
+     * M11 공연 삭제 (단독용).
+     * 등급·대관 증빙은 ON DELETE CASCADE로 함께 지워진다.
+     * 구역·좌석이 등급을 참조하므로 호출하는 쪽에서 좌석·구역을 먼저 지워야 한다.
      */
     public int delete(long performanceId) throws SQLException {
-        return executeChange("DELETE FROM PERFORMANCE WHERE PERFORMANCE_ID = ?",
-                new Object[] { performanceId }, "공연 삭제 실패");
+        return executeChange(
+            "DELETE FROM PERFORMANCE WHERE PERFORMANCE_ID = ?",
+            new Object[] { performanceId },
+            "공연 삭제 실패"
+        );
     }
 
-    /** M11 예매 내역 존재 여부 (있으면 삭제 불가) */
+    /** 트랜잭션 참여용 (M11): 예매 수 확인 */
+    public int countBookings(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "SELECT COUNT(*) FROM BOOKING WHERE PERFORMANCE_ID = ?",
+            new Object[] { performanceId }
+        );
+
+        ResultSet rs = jdbcUtil.executeQuery();
+
+        if (rs.next()) {
+            return rs.getInt(1);
+        }
+
+        return 0;
+    }
+
+    /**
+     * 트랜잭션 참여용 (M11): 공연에 종속된 데이터 삭제.
+     *
+     * FK 참조 관계에 따라 삭제 순서를 유지해야 한다.
+     */
+    public void deleteDependents(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        Object[] one = { performanceId };
+
+        // 1. 위시리스트 및 취소표 일정에 연결된 알림 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM NOTIFICATION "
+            + "WHERE WISHLIST_ID IN "
+            + "(SELECT WISHLIST_ID FROM WISHLIST WHERE PERFORMANCE_ID = ?) "
+            + "OR CANCELED_TICKET_SCHEDULE_ID IN "
+            + "(SELECT CANCELED_TICKET_SCHEDULE_ID "
+            + "FROM CANCELED_TICKET_SCHEDULE WHERE PERFORMANCE_ID = ?)",
+            new Object[] { performanceId, performanceId }
+        );
+
+        // 2. 위시리스트 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM WISHLIST WHERE PERFORMANCE_ID = ?",
+            one
+        );
+
+        // 3. 취소표 일정 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM CANCELED_TICKET_SCHEDULE WHERE PERFORMANCE_ID = ?",
+            one
+        );
+
+        // 4. 대기열 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM QUEUE WHERE PERFORMANCE_ID = ?",
+            one
+        );
+
+        // 5. 선예매 인증 코드 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM CHECK_AUTH_CODE WHERE PERFORMANCE_ID = ?",
+            one
+        );
+
+        // 6. 선예매 코드 삭제
+        runDelete(
+            jdbcUtil,
+            "DELETE FROM PRESALE_CODE WHERE PERFORMANCE_ID = ?",
+            one
+        );
+    }
+
+    /** 트랜잭션 참여용 (M11): 공연 삭제 */
+    public int delete(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        jdbcUtil.setSqlAndParameters(
+            "DELETE FROM PERFORMANCE WHERE PERFORMANCE_ID = ?",
+            new Object[] { performanceId }
+        );
+
+        return jdbcUtil.executeUpdate();
+    }
+
+    /** 트랜잭션 참여용: 공통 DELETE 실행 */
+    private void runDelete(
+            JDBCUtil jdbcUtil,
+            String sql,
+            Object[] params) throws Exception {
+
+        jdbcUtil.setSqlAndParameters(sql, params);
+        jdbcUtil.executeUpdate();
+    }
+
+    /** M11 예매 내역 존재 여부 (기존 단독 조회용) */
     public boolean hasBookings(long performanceId) throws Exception {
-        return queryCount("SELECT COUNT(*) FROM BOOKING WHERE PERFORMANCE_ID = ?",
-                new Object[] { performanceId }) > 0;
+        return queryCount(
+            "SELECT COUNT(*) FROM BOOKING WHERE PERFORMANCE_ID = ?",
+            new Object[] { performanceId }
+        ) > 0;
     }
 
     // ===================== M30 관리자 심사 =====================

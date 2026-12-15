@@ -64,6 +64,7 @@
 | M34 | PUT | `/api/wishlist/{id}` | 위시리스트 수정 (구역 변경) | 로그인 | 다은 |
 | M16 | GET | `/api/bookings/{bookingId}` | 예매 상세 (좌석 포함) | 로그인 | 다은 |
 | M17 | POST | `/api/bookings/{bookingId}/cancel` | 예매 취소 (환불 계좌 저장, 좌석 취소 대기) | 로그인 | 다은 |
+| M11 | DELETE | `/api/performances/{performanceId}` | 공연 삭제 | 로그인 | 다은 |
 
 ---
 
@@ -266,6 +267,15 @@
   - `poster` 선택 · 포스터 · jpg/jpeg/png/webp · 5MB 이하
 - 성공: `204` 본문 없음
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 입력값 검증 실패(message에 사유), 등급 추가·삭제·잘못된 `gradeId`, `venueTemplateId` 변경 시도, 허용되지 않는 파일 형식 · `404 NOT_FOUND` 없는 공연 또는 등록자가 아님(message "수정 권한이 없습니다.") · `409 CONFLICT` 이미 지난 공연, 예매 오픈 후·예매 내역이 있어 일시 변경 불가, 예매 내역이 있어 등급명 변경 불가, 수정 중 심사 상태가 바뀜 · `413 FILE_TOO_LARGE` 파일 용량 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청
+
+### `DELETE /api/performances/{performanceId}` 공연 삭제
+
+등록자 본인만, 예매 내역이 하나도 없을 때만 삭제합니다. 위시리스트·알림·취소표 일정·대기열·선예매 코드와 좌석·구역·공연 전용 배치도를 한 트랜잭션으로 함께 지우고, 커밋 뒤에 포스터·대관 증빙 파일을 정리합니다. 공연장 템플릿은 지우지 않습니다.
+
+- 경로·쿼리: `performanceId` number 필수
+- 요청: 없음
+- 성공: `204`
+- 오류: `401 AUTH_REQUIRED` · `404 NOT_FOUND` 없는 공연, 내 공연이 아님("삭제 권한이 없습니다.") · `409 CONFLICT` 예매 내역이 있음("삭제할 수 없습니다. 예매 내역이 있습니다.", 취소·만료된 예매도 포함)
 
 ## VenueController
 
