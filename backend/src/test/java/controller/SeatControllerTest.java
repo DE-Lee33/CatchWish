@@ -50,7 +50,7 @@ public class SeatControllerTest {
     public void setUp() {
         seatManager = new StubSeatManager();
 
-        PerformanceManager performanceManager = new PerformanceManager(null, seatManager, null, null);
+        PerformanceManager performanceManager = new PerformanceManager(null, seatManager, null, null, null);
 
         mockMvc = MockMvcBuilders.standaloneSetup(
                 new SeatController(seatManager, performanceManager))

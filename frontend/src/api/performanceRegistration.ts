@@ -43,6 +43,12 @@ export type PerformanceRegisterRequest = {
     shareAsTemplate: boolean
     sectors: Sector[]
   }
+  presale?: {
+    codeValue: string
+    startAt: number
+    endAt: number
+	seatLimit?: number
+  }
 }
 
 export type VenueTemplate = {
