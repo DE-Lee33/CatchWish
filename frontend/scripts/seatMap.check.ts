@@ -1,6 +1,8 @@
-// 좌석 위치 계산(P2)·생성기(P3)·구역 테두리(P5) 완료 조건 체크. 실행: npm run check:seatmap (Node 24가 TS를 바로 실행)
+// 좌석 위치 계산(P2)·생성기(P3)·구역 테두리(P5)·DB 좌석 변환(P7) 완료 조건 체크. 실행: npm run check:seatmap (Node 24가 TS를 바로 실행)
 import assert from 'node:assert/strict'
 import type { SeatMapLayout, SeatPlacement, SectorShape } from '../src/components/seatmap/seatMapTypes.ts'
+import type { Seat } from '../src/api/seats.ts'
+import { toSeatMapLayout, toStatusMap } from '../src/components/seatmap/dbSeatLayout.ts'
 import { computeSeatPositions, computeSectorOutlines, isInsidePolygon } from '../src/components/seatmap/seatPosition.ts'
 import { generateSeatStatus, generateStadiumLayout } from '../src/components/seatmap/stadiumGenerator.ts'
 
@@ -170,6 +172,30 @@ for (const seatCount of [10_000, 66_704, 100_000]) {
     const blocked = outlines.find((other) => isInsidePolygon(other.points, outline.frontX, outline.frontY))
     assert.equal(blocked, undefined, `구역 ${outline.sectorId} 앞 이름 자리가 구역 ${blocked?.sectorId} 안`)
   })
+}
+
+// 10. DB 좌석(편집기 "A"·seed "1" 행, 구역마다 열 범위가 다름)을 바꾸면 화면 위치가 DB 격자 (열, 행) 그대로다
+{
+  const dbSeat = (seatId: number, sectorId: number, rowNum: string, columnNum: number): Seat => ({
+    seatId,
+    seatLayoutId: 1,
+    sectorId,
+    rowNum,
+    columnNum,
+    seatNumber: `${rowNum}-${columnNum}`,
+    seatStatus: seatId % 2 === 0 ? 'B' : 'A',
+  })
+  const seatList = [dbSeat(1, 10, 'A', 1), dbSeat(2, 10, 'B', 3), dbSeat(3, 20, '4', 6), dbSeat(4, 20, '5', 9), dbSeat(5, 20, '?', 7)]
+  const layout = toSeatMapLayout(seatList, [{ sectorId: 10, sectorName: 'VIP석', gradeId: 1, totalSeats: 2, availableSeats: 1 }])
+  const positions = computeSeatPositions(layout)
+  const expected = [[1, 1], [3, 2], [6, 4], [9, 5], [7, 0]]
+  expected.forEach(([column, row], index) => {
+    const [x, y] = point(positions, index)
+    assertClose(x, column, `DB 좌석 ${index + 1} x`)
+    assertClose(y, row, `DB 좌석 ${index + 1} y`)
+  })
+  assert.deepEqual(layout.sectors.map((shape) => shape.sectorName), ['VIP석', '구역 20'])
+  assert.equal(toStatusMap(seatList).get(2), 'B')
 }
 
 console.log('seatMap check OK')

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Seat } from '../../api/seats.ts'
+import { rowPosition } from '../seatmap/dbSeatLayout.ts'
 
 // Canvas로 바꿀 때 이 컴포넌트만 교체한다. 페이지는 이 props로만 좌석 맵과 대화한다 (DECISIONS "렌더링 방식과 시점")
 // 확대·축소도 좌석 맵 안의 일이라 여기서만 다루고 props는 늘리지 않는다
@@ -53,12 +54,6 @@ function showLabel(position: number, step: number): boolean {
   return position === 1 || position % step === 0
 }
 
-// 편집기는 "A"~"Z", seed는 "1"·"2"로 저장한다. 둘 다 격자 행 번호로 바꿔 구역 사이 빈 행(통로)도 그대로 비워 둔다
-// ponytail: 그 밖의 형식은 NaN이 되어 브라우저가 빈칸에 자동 배치. 새 형식이 생기면 여기에 추가
-function rowPosition(rowNum: string): number {
-  if (/^[A-Z]$/.test(rowNum)) return rowNum.charCodeAt(0) - 64
-  return Number(rowNum)
-}
 
 // 편집기가 배치도 전체에서 (행, 열)이 겹치지 않게 저장하므로, 그 좌표를 그대로 격자 칸으로 쓴다
 // 격자 첫 행은 열 번호, 첫 열은 행 이름 자리라 좌석은 한 칸씩 밀어서 놓는다
