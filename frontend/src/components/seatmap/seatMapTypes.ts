@@ -31,5 +31,18 @@ export type SeatMapLayout = {
   seats: SeatPlacement[]
 }
 
+// 구역 테두리(월드 좌표). 멀리서 볼 때 좌석 대신 이 도형과 이름을 그린다 (P5 LOD)
+export type SectorOutline = {
+  sectorId: number
+  // 꼭짓점 [x0, y0, x1, y1, ...]. 앞 변(무대 쪽)을 따라간 뒤 뒤 변을 거꾸로 돌아온다
+  points: number[]
+  // 구역 한가운데. 멀리서 볼 때 구역 이름·남은 좌석 수를 쓴다
+  centerX: number
+  centerY: number
+  // 첫 행 바로 앞(무대 쪽 통로). 좌석이 보일 때 좌석을 가리지 않게 구역 이름을 쓴다
+  frontX: number
+  frontY: number
+}
+
 // 좌석 상태. 배치와 따로 두어 폴링 때는 이것만 바꾼다
 export type SeatStatusMap = Map<number, Seat['seatStatus']>
