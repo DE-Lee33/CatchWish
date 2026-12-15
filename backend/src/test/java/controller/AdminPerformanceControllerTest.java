@@ -85,14 +85,14 @@ public class AdminPerformanceControllerTest {
     }
 
     @Test
-    public void notLoggedInGets401() throws Exception {
+    public void 로그인하지_않으면_401() throws Exception {
         mockMvc.perform(get("/api/admin/performances"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("AUTH_REQUIRED"));
     }
 
     @Test
-    public void normalMemberGets403() throws Exception {
+    public void 일반_회원이면_403() throws Exception {
         mockMvc.perform(post("/api/admin/performances/5/approve").session(session("USER")))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -100,14 +100,14 @@ public class AdminPerformanceControllerTest {
     }
 
     @Test
-    public void adminListsPendingPerformances() throws Exception {
+    public void 관리자는_심사_대기_목록을_조회한다() throws Exception {
         mockMvc.perform(get("/api/admin/performances").session(session("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].performanceId").value(5));
     }
 
     @Test
-    public void approveUsesSessionAdminId() throws Exception {
+    public void 승인하면_세션의_관리자_번호를_사용한다() throws Exception {
         mockMvc.perform(post("/api/admin/performances/5/approve").session(session("ADMIN")))
                 .andExpect(status().isNoContent());
         assertEquals(5L, manager.approvedId);
@@ -115,7 +115,7 @@ public class AdminPerformanceControllerTest {
     }
 
     @Test
-    public void approveAlreadyReviewedGets409() throws Exception {
+    public void 이미_심사된_공연을_승인하면_409() throws Exception {
         manager.toThrow = new ApiException(ErrorCode.CONFLICT, "이미 심사가 끝난 공연입니다.");
         mockMvc.perform(post("/api/admin/performances/5/approve").session(session("ADMIN")))
                 .andExpect(status().isConflict())
@@ -123,7 +123,7 @@ public class AdminPerformanceControllerTest {
     }
 
     @Test
-    public void rejectPassesReasonAndSessionAdminId() throws Exception {
+    public void 반려하면_사유와_세션의_관리자_번호를_전달한다() throws Exception {
         mockMvc.perform(post("/api/admin/performances/5/reject")
                 .session(session("ADMIN"))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -134,7 +134,7 @@ public class AdminPerformanceControllerTest {
     }
 
     @Test
-    public void rejectWithoutReasonGets400() throws Exception {
+    public void 반려_사유가_없으면_400() throws Exception {
         manager.toThrow = new ApiException(ErrorCode.BAD_REQUEST, "반려 사유를 입력하세요.");
         mockMvc.perform(post("/api/admin/performances/5/reject")
                 .session(session("ADMIN"))
