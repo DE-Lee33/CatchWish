@@ -34,7 +34,7 @@ function SeatMapLabPage() {
   return (
     <section className="seat-lab">
       <h1>좌석 맵 측정 (개발용)</h1>
-      <p>휠: 확대·축소 · 드래그: 이동 · 클릭: 선택 (멀리서는 구역, 확대하면 좌석) — 선택 {selectedSeatIds.size}석</p>
+      <p>휠: 확대·축소 · 드래그: 이동 · 클릭: 구역이면 그 구역 확대, 좌석이면 선택 — 선택 {selectedSeatIds.size}석</p>
       <div className="tab-track">
         {SEAT_COUNTS.map((count) => (
           <button key={count} type="button" aria-pressed={count === seatCount} disabled={count === seatCount} onClick={() => changeSeatCount(count)}>

@@ -1,5 +1,5 @@
 import type { SeatMapLayout, SeatStatusMap, SectorOutline } from './seatMapTypes.ts'
-import { computeSeatPositions, computeSectorOutlines } from './seatPosition.ts'
+import { computeSeatPositions, computeSectorOutlines, isInsidePolygon } from './seatPosition.ts'
 
 // 좌석 사각형 한 변(좌석 간격 1 기준). 호 구역에서 비스듬히 이웃한 좌석(대각 거리 √0.5 ≈ 0.707)과도 안 겹치게 0.7
 const SEAT_SIZE = 0.7
@@ -43,8 +43,8 @@ export class CanvasSeatRenderer {
   // 구역 테두리와 그 Path2D(월드 좌표, 배치가 바뀔 때 한 번 만듦), 구역별 남은 좌석 수(예매 가능 A)
   private outlines: SectorOutline[] = []
   private sectorPaths: Path2D[] = []
-  // 구역이 가로로 넓은지(북·남 스탠드). 넓으면 이름을 두 줄, 좁으면 세 줄로 쓴다
-  private sectorWide: boolean[] = []
+  // 구역 테두리를 감싸는 상자(월드 좌표). 이름 줄 수와 구역 클릭 확대에 쓴다
+  private sectorBoxes: { minX: number; maxX: number; minY: number; maxY: number }[] = []
   private sectorCounts = new Map<number, { available: number; total: number }>()
   // false면 확대 정도와 상관없이 좌석을 전부 그린다 (P6 측정에서 최적화 전 기준선)
   private lodEnabled = true
@@ -102,10 +102,10 @@ export class CanvasSeatRenderer {
       path.closePath()
       return path
     })
-    this.sectorWide = this.outlines.map(({ points }) => {
+    this.sectorBoxes = this.outlines.map(({ points }) => {
       const xs = points.filter((_, index) => index % 2 === 0)
       const ys = points.filter((_, index) => index % 2 === 1)
-      return Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys)
+      return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
     })
     this.sectorCounts = new Map()
     for (const seat of layout.seats) {
@@ -199,10 +199,17 @@ export class CanvasSeatRenderer {
     if (this.drag?.pointerId !== event.pointerId) return
     const clicked = event.type === 'pointerup' && this.drag.moved < CLICK_SLOP
     this.drag = null
-    // 구역 모드에서는 좌석이 너무 작아 좌석을 고르지 않는다
-    if (!clicked || this.showsSectors()) return
+    if (!clicked) return
     const rect = this.canvas.getBoundingClientRect()
-    const seatId = this.seatAt(event.clientX - rect.left, event.clientY - rect.top)
+    const screenX = event.clientX - rect.left
+    const screenY = event.clientY - rect.top
+    // 구역 모드에서는 좌석이 너무 작아 좌석 대신 구역을 골라 그 구역으로 확대한다
+    if (this.showsSectors()) {
+      const sectorIndex = this.sectorAt(screenX, screenY)
+      if (sectorIndex !== null) this.zoomToSector(sectorIndex)
+      return
+    }
+    const seatId = this.seatAt(screenX, screenY)
     if (seatId !== null) this.onSeatClick(seatId)
   }
 
@@ -237,6 +244,24 @@ export class CanvasSeatRenderer {
       }
     }
     return nearestIndex < 0 ? null : this.layout.seats[nearestIndex].seatId
+  }
+
+  // 화면 점이 든 구역의 인덱스. 구역은 백 개 안팎이라 전부 다각형 검사한다
+  private sectorAt(screenX: number, screenY: number): number | null {
+    const worldX = (screenX - this.offsetX) / this.scale
+    const worldY = (screenY - this.offsetY) / this.scale
+    const index = this.outlines.findIndex(({ points }) => isInsidePolygon(points, worldX, worldY))
+    return index < 0 ? null : index
+  }
+
+  // 구역 하나가 화면에 꽉 차게 카메라를 옮긴다. 좌석이 보이도록 최소 LOD 전환 배율까지는 확대한다
+  private zoomToSector(sectorIndex: number) {
+    const box = this.sectorBoxes[sectorIndex]
+    const fitted = Math.min(this.width / (box.maxX - box.minX), this.height / (box.maxY - box.minY)) * FIT_MARGIN
+    this.scale = Math.min(Math.max(fitted, LOD_SCALE), MAX_SCALE)
+    this.offsetX = this.width / 2 - ((box.minX + box.maxX) / 2) * this.scale
+    this.offsetY = this.height / 2 - ((box.minY + box.maxY) / 2) * this.scale
+    this.requestDraw()
   }
 
   // 같은 프레임 안에 여러 번 불려도 그리기는 다음 프레임에 한 번만 한다
@@ -351,7 +376,9 @@ export class CanvasSeatRenderer {
       const available = `${this.sectorCounts.get(outline.sectorId)!.available}석`
       // 구역 모드: 가로로 넓은 구역은 "1층 북3 / 312석", 좁은 구역은 "1층 / 북3 / 312석"
       let lines = [name]
-      if (showsSectors) lines = this.sectorWide[outlineIndex] ? [name, available] : [...name.split(' '), available]
+      const box = this.sectorBoxes[outlineIndex]
+      const wide = box.maxX - box.minX >= box.maxY - box.minY
+      if (showsSectors) lines = wide ? [name, available] : [...name.split(' '), available]
       lines.forEach((line, index) => {
         const lineY = y + (index - (lines.length - 1) / 2) * LABEL_LINE_GAP
         context.strokeText(line, x, lineY)
