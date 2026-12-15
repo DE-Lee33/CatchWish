@@ -4,6 +4,7 @@ import type { MyPerformanceSummary } from '../../api/performances.ts'
 import type { FormEvent } from 'react'
 import {getCanceledTicketSchedules, registerCanceledTicketSchedule,} from '../../api/canceledTicketSchedules.ts'
 import type { CanceledTicketScheduleSummary } from '../../api/canceledTicketSchedules.ts'
+import { Link } from 'react-router'
 
 // 서버의 심사 상태 코드를 화면에 표시할 문구로 바꾼다.
 const APPROVAL_LABELS = {
@@ -179,7 +180,12 @@ function MyPerformanceList() {
                 <h3>{performance.performanceName}</h3>
                 <p>심사 상태 · {APPROVAL_LABELS[performance.approvalStatus]}</p>
                 <p>잔여 좌석 · {availableSeats}석 / 전체 {totalSeats}석</p>
-
+				<Link
+				  className="button-primary"
+				  to={`/performances/${performance.performanceId}/edit`}
+				>
+				  공연 수정
+				</Link>
                 <CanceledTicketScheduleForm performanceId={performance.performanceId} />
               </li>
             ))}

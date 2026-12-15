@@ -31,7 +31,7 @@ export type PerformanceRegisterRequest = {
   bookingOpenAt: string
   cancelDeadlineAt: string
   venueName: string
-  venueAddress: string
+  venueAddress: string | null
   grades: Grade[]
   rental: {
     rentalStartAt: string
@@ -42,6 +42,12 @@ export type PerformanceRegisterRequest = {
     sourceLayoutId: number | null
     shareAsTemplate: boolean
     sectors: Sector[]
+  }
+  presale?: {
+    codeValue: string
+    startAt: number
+    endAt: number
+	seatLimit?: number
   }
 }
 
@@ -83,4 +89,27 @@ export async function registerPerformance(
 
   const response = await client.post<{ performanceId: number }>('/performances', form)
   return response.data.performanceId
+}
+
+export type PerformanceUpdateRequest = Omit<
+  PerformanceRegisterRequest,
+  'grades' | 'layout' | 'presale'
+> & {
+  grades: { gradeId: number; gradeName: string; price: number }[]
+}
+
+// 공연 수정 API는 성공하면 204와 빈 본문을 반환한다.
+export async function updatePerformance(
+  performanceId: string,
+  data: PerformanceUpdateRequest,
+  proof?: File,
+  poster?: File,
+): Promise<void> {
+  const form = new FormData()
+
+  form.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }))
+  if (proof) form.append('proof', proof)
+  if (poster) form.append('poster', poster)
+
+  await client.put(`/performances/${encodeURIComponent(performanceId)}`, form)
 }
