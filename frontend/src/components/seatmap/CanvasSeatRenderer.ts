@@ -1,0 +1,252 @@
+import type { SeatMapLayout, SeatStatusMap } from './seatMapTypes.ts'
+import { computeSeatPositions } from './seatPosition.ts'
+
+// 좌석 사각형 한 변(좌석 간격 1 기준). 호 구역에서 비스듬히 이웃한 좌석(대각 거리 √0.5 ≈ 0.707)과도 안 겹치게 0.7
+const SEAT_SIZE = 0.7
+// 화면에 맞출 때 좌석 전체가 차지하는 비율
+const FIT_MARGIN = 0.95
+// 휠 한 칸(deltaY 100)에 약 16% 확대·축소
+const ZOOM_SPEED = 0.0015
+// 가장 크게 확대했을 때 좌석 한 칸의 화면 크기(px), 가장 작게는 화면에 맞춘 크기의 절반까지
+const MAX_SCALE = 60
+const MIN_ZOOM_RATIO = 0.5
+// 누른 뒤 이만큼(px) 안 움직이고 떼면 드래그가 아니라 클릭
+const CLICK_SLOP = 5
+// 클릭 지점에서 이 거리(좌석 칸) 안의 가장 가까운 좌석을 고른다. 좌석 간격이 1 이상이라 한 좌석만 걸린다
+const CLICK_RADIUS = 0.5
+
+// 공간 격자 칸 (cellX, cellY)를 숫자 키 하나로 만든다. 좌표가 ±32768칸 안이라고 본다
+function cellKey(cellX: number, cellY: number): number {
+  return (cellX + 32768) * 65536 + (cellY + 32768)
+}
+
+// Canvas 2D 좌석 맵 렌더러. React 밖에서 카메라와 그리기를 맡고, 바뀐 게 있을 때만 다음 프레임에 한 번 그린다
+export class CanvasSeatRenderer {
+  private readonly canvas: HTMLCanvasElement
+  private readonly context: CanvasRenderingContext2D
+  private readonly colors: { available: string; unavailable: string; selected: string }
+  private readonly onSeatClick: (seatId: number) => void
+  private layout: SeatMapLayout = { sectors: [], seats: [] }
+  private statuses: SeatStatusMap = new Map()
+  private positions: Float32Array = new Float32Array(0)
+  private selectedSeatIds: ReadonlySet<number> = new Set()
+  // 공간 격자: 칸 크기 1(좌석 한 칸)마다 그 칸에 중심이 있는 좌석의 인덱스. 클릭한 좌석을 찾을 때 주변 칸만 본다
+  private grid = new Map<number, number[]>()
+  // 캔버스가 화면에서 차지하는 크기(CSS px)
+  private width = 0
+  private height = 0
+  // 카메라: 화면 좌표 = 월드 좌표 × scale + offset
+  private scale = 1
+  private offsetX = 0
+  private offsetY = 0
+  // 화면에 맞췄을 때의 scale. 축소 한계의 기준
+  private fitScale = 1
+  private needsFit = false
+  private frameId = 0
+  // 드래그 중인 포인터와 직전 위치. 드래그 중이 아니면 null
+  private drag: { pointerId: number; lastX: number; lastY: number; moved: number } | null = null
+
+  constructor(canvas: HTMLCanvasElement, onSeatClick: (seatId: number) => void) {
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('이 브라우저에서는 Canvas 2D를 쓸 수 없습니다')
+    this.canvas = canvas
+    this.context = context
+    this.onSeatClick = onSeatClick
+    // 좌석 색은 기존 좌석 화면과 같은 CSS 변수에서 읽는다
+    const style = getComputedStyle(canvas)
+    this.colors = {
+      available: style.getPropertyValue('--seat-available').trim(),
+      unavailable: style.getPropertyValue('--seat-unavailable').trim(),
+      selected: style.getPropertyValue('--seat-selected').trim(),
+    }
+    // 휠 기본 동작(페이지 스크롤)을 막아야 해서 passive: false
+    canvas.addEventListener('wheel', this.handleWheel, { passive: false })
+    canvas.addEventListener('pointerdown', this.handlePointerDown)
+    canvas.addEventListener('pointermove', this.handlePointerMove)
+    canvas.addEventListener('pointerup', this.handlePointerUp)
+    canvas.addEventListener('pointercancel', this.handlePointerUp)
+  }
+
+  // 배치·상태를 바꾸고, 다음 그리기 때 좌석 전체가 화면에 들어오게 맞춘다
+  setData(layout: SeatMapLayout, statuses: SeatStatusMap) {
+    this.layout = layout
+    this.statuses = statuses
+    this.positions = computeSeatPositions(layout)
+    this.buildGrid()
+    this.needsFit = true
+    this.requestDraw()
+  }
+
+  // 선택된 좌석을 바꾼다. 어떤 좌석을 고를 수 있는지는 부르는 쪽이 정한다
+  setSelection(selectedSeatIds: ReadonlySet<number>) {
+    this.selectedSeatIds = selectedSeatIds
+    this.requestDraw()
+  }
+
+  // 캔버스 영역 크기가 바뀌면 부른다. 실제 픽셀 수는 devicePixelRatio를 곱해 레티나 화면에서도 선명하게 한다
+  resize(width: number, height: number) {
+    this.width = width
+    this.height = height
+    this.canvas.width = Math.round(width * devicePixelRatio)
+    this.canvas.height = Math.round(height * devicePixelRatio)
+    this.requestDraw()
+  }
+
+  // 좌석 전체가 화면에 들어오게 카메라를 되돌린다. [화면에 맞춤] 버튼이 부른다
+  fitToView() {
+    this.needsFit = true
+    this.requestDraw()
+  }
+
+  // 예약된 그리기를 취소하고 이벤트 연결을 끊는다. 컴포넌트가 사라질 때 부른다
+  destroy() {
+    cancelAnimationFrame(this.frameId)
+    this.canvas.removeEventListener('wheel', this.handleWheel)
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown)
+    this.canvas.removeEventListener('pointermove', this.handlePointerMove)
+    this.canvas.removeEventListener('pointerup', this.handlePointerUp)
+    this.canvas.removeEventListener('pointercancel', this.handlePointerUp)
+  }
+
+  // 휠: 커서 아래 지점을 기준으로 확대·축소. 줄 단위로 오는 브라우저(Firefox)는 픽셀로 바꾼다
+  private readonly handleWheel = (event: WheelEvent) => {
+    event.preventDefault()
+    const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY
+    const rect = this.canvas.getBoundingClientRect()
+    this.zoomAt(event.clientX - rect.left, event.clientY - rect.top, Math.exp(-delta * ZOOM_SPEED))
+  }
+
+  // 화면 점 (screenX, screenY) 아래에 있던 월드 지점이 확대 후에도 그 자리에 남도록 offset을 다시 계산한다
+  private zoomAt(screenX: number, screenY: number, factor: number) {
+    const nextScale = Math.min(Math.max(this.scale * factor, this.fitScale * MIN_ZOOM_RATIO), MAX_SCALE)
+    const worldX = (screenX - this.offsetX) / this.scale
+    const worldY = (screenY - this.offsetY) / this.scale
+    this.scale = nextScale
+    this.offsetX = screenX - worldX * nextScale
+    this.offsetY = screenY - worldY * nextScale
+    this.requestDraw()
+  }
+
+  // 드래그 시작. 포인터를 캔버스에 붙잡아 캔버스 밖으로 나가도 이동이 이어지게 한다
+  private readonly handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return
+    this.canvas.setPointerCapture(event.pointerId)
+    this.drag = { pointerId: event.pointerId, lastX: event.clientX, lastY: event.clientY, moved: 0 }
+  }
+
+  // 드래그 중이면 움직인 만큼 카메라를 옮긴다
+  private readonly handlePointerMove = (event: PointerEvent) => {
+    if (!this.drag || event.pointerId !== this.drag.pointerId) return
+    const dx = event.clientX - this.drag.lastX
+    const dy = event.clientY - this.drag.lastY
+    this.drag.moved += Math.abs(dx) + Math.abs(dy)
+    this.offsetX += dx
+    this.offsetY += dy
+    this.drag.lastX = event.clientX
+    this.drag.lastY = event.clientY
+    this.requestDraw()
+  }
+
+  // 드래그 끝. 거의 안 움직였으면 클릭으로 보고 그 자리 좌석을 알린다
+  private readonly handlePointerUp = (event: PointerEvent) => {
+    if (this.drag?.pointerId !== event.pointerId) return
+    const clicked = event.type === 'pointerup' && this.drag.moved < CLICK_SLOP
+    this.drag = null
+    if (!clicked) return
+    const rect = this.canvas.getBoundingClientRect()
+    const seatId = this.seatAt(event.clientX - rect.left, event.clientY - rect.top)
+    if (seatId !== null) this.onSeatClick(seatId)
+  }
+
+  // 좌석마다 중심이 들어 있는 격자 칸에 인덱스를 넣는다. 배치가 바뀔 때 한 번만 만든다
+  private buildGrid() {
+    this.grid = new Map()
+    for (let index = 0; index < this.layout.seats.length; index++) {
+      const key = cellKey(Math.floor(this.positions[index * 2]), Math.floor(this.positions[index * 2 + 1]))
+      const cell = this.grid.get(key)
+      if (cell) cell.push(index)
+      else this.grid.set(key, [index])
+    }
+  }
+
+  // 화면 점 아래 좌석의 seatId. 그 점이 든 칸과 이웃 8칸의 좌석만 보고 가장 가까운 것을 고른다 (전체 좌석을 훑지 않음)
+  private seatAt(screenX: number, screenY: number): number | null {
+    const worldX = (screenX - this.offsetX) / this.scale
+    const worldY = (screenY - this.offsetY) / this.scale
+    const cellX = Math.floor(worldX)
+    const cellY = Math.floor(worldY)
+    let nearestIndex = -1
+    let nearestDistance = CLICK_RADIUS
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const index of this.grid.get(cellKey(cellX + dx, cellY + dy)) ?? []) {
+          const distance = Math.hypot(this.positions[index * 2] - worldX, this.positions[index * 2 + 1] - worldY)
+          if (distance <= nearestDistance) {
+            nearestIndex = index
+            nearestDistance = distance
+          }
+        }
+      }
+    }
+    return nearestIndex < 0 ? null : this.layout.seats[nearestIndex].seatId
+  }
+
+  // 같은 프레임 안에 여러 번 불려도 그리기는 다음 프레임에 한 번만 한다
+  private requestDraw() {
+    if (this.frameId) return
+    this.frameId = requestAnimationFrame(() => {
+      this.frameId = 0
+      this.draw()
+    })
+  }
+
+  // 좌석 전체를 감싸는 상자가 화면 가운데에 꽉 차게 카메라를 맞춘다
+  private fit() {
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (let i = 0; i < this.positions.length; i += 2) {
+      minX = Math.min(minX, this.positions[i])
+      maxX = Math.max(maxX, this.positions[i])
+      minY = Math.min(minY, this.positions[i + 1])
+      maxY = Math.max(maxY, this.positions[i + 1])
+    }
+    if (minX === Infinity) return
+    this.scale = Math.min(this.width / (maxX - minX + 1), this.height / (maxY - minY + 1)) * FIT_MARGIN
+    this.offsetX = this.width / 2 - ((minX + maxX) / 2) * this.scale
+    this.offsetY = this.height / 2 - ((minY + maxY) / 2) * this.scale
+    this.fitScale = this.scale
+  }
+
+  // 좌석 전체를 그린다. 최적화 없이 매번 전부 그리는 기준 판 (컬링·LOD는 P7)
+  private draw() {
+    if (this.width === 0 || this.height === 0) return
+    if (this.needsFit) {
+      this.fit()
+      this.needsFit = false
+    }
+    const context = this.context
+    const ratio = devicePixelRatio
+    context.setTransform(1, 0, 0, 1, 0, 0)
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    context.setTransform(ratio * this.scale, 0, 0, ratio * this.scale, ratio * this.offsetX, ratio * this.offsetY)
+
+    // 색마다 Path2D 하나에 모아 fill을 색 수만큼만 부른다. 좌석마다 fillStyle을 바꾸며 그리면 호출 수가 좌석 수만큼 늘어난다
+    const available = new Path2D()
+    const unavailable = new Path2D()
+    const selected = new Path2D()
+    const half = SEAT_SIZE / 2
+    this.layout.seats.forEach((seat, index) => {
+      let path = this.statuses.get(seat.seatId) === 'A' ? available : unavailable
+      if (this.selectedSeatIds.has(seat.seatId)) path = selected
+      path.rect(this.positions[index * 2] - half, this.positions[index * 2 + 1] - half, SEAT_SIZE, SEAT_SIZE)
+    })
+    context.fillStyle = this.colors.unavailable
+    context.fill(unavailable)
+    context.fillStyle = this.colors.available
+    context.fill(available)
+    context.fillStyle = this.colors.selected
+    context.fill(selected)
+  }
+}
