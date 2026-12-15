@@ -61,6 +61,7 @@ public class PerformanceManagerTest {
 	}
 
 	private final FakePerformanceDAO performanceDAO = new FakePerformanceDAO();
+
 	private final PerformanceManager performanceManager = new PerformanceManager(performanceDAO, null, null, null, null);
 
 	@Test
