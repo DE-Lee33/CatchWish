@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Seat } from '../../api/seats.ts'
+import { rowPosition } from '../seatmap/dbSeatLayout.ts'
+import SeatLegend from './SeatLegend.tsx'
 
 // Canvas로 바꿀 때 이 컴포넌트만 교체한다. 페이지는 이 props로만 좌석 맵과 대화한다 (DECISIONS "렌더링 방식과 시점")
 // 확대·축소도 좌석 맵 안의 일이라 여기서만 다루고 props는 늘리지 않는다
@@ -53,12 +55,6 @@ function showLabel(position: number, step: number): boolean {
   return position === 1 || position % step === 0
 }
 
-// 편집기는 "A"~"Z", seed는 "1"·"2"로 저장한다. 둘 다 격자 행 번호로 바꿔 구역 사이 빈 행(통로)도 그대로 비워 둔다
-// ponytail: 그 밖의 형식은 NaN이 되어 브라우저가 빈칸에 자동 배치. 새 형식이 생기면 여기에 추가
-function rowPosition(rowNum: string): number {
-  if (/^[A-Z]$/.test(rowNum)) return rowNum.charCodeAt(0) - 64
-  return Number(rowNum)
-}
 
 // 편집기가 배치도 전체에서 (행, 열)이 겹치지 않게 저장하므로, 그 좌표를 그대로 격자 칸으로 쓴다
 // 격자 첫 행은 열 번호, 첫 열은 행 이름 자리라 좌석은 한 칸씩 밀어서 놓는다
@@ -112,19 +108,7 @@ function SeatLayout({ seatList, selectedSeatIds, onSelect, wishSectorIds }: Seat
           화면에 맞춤
         </button>
       </div>
-      <p>
-        <span style={{ color: SEAT_COLOR.available }}>■</span> 예매 가능{' '}
-        <span style={{ color: SEAT_COLOR.selected }}>■</span> 선택{' '}
-        <span style={{ color: SEAT_COLOR.unavailable }}>■</span> 예매 불가
-        {wishSectorIds.size > 0 && (
-          <>
-            {' '}
-            <span style={{ color: SEAT_COLOR.wish }}>□</span> 내 위시 구역 (예매 가능)
-          </>
-        )}
-      </p>
-      {/* 무대는 항상 첫 행 위쪽 (#45 리뷰에서 정함) */}
-      <p className="seat-stage">무대</p>
+      <SeatLegend showsWish={wishSectorIds.size > 0} />
       {/* 확대해서 화면보다 커지면 이 영역 안에서만 스크롤된다 */}
       <div ref={containerRef} style={{ overflow: 'auto', maxHeight: `${MAP_HEIGHT_RATIO * 100}vh` }}>
         <div

@@ -330,12 +330,19 @@ public class BookingSeatDAOTest {
         JDBCUtil jdbc = new JDBCUtil();
         try {
             long id = nextVal(jdbc, "SEQ_BOOKING");
-            bookingIds.add(id);   // insert 전에 기록: 중간에 실패해도 정리 시도
-            execute(jdbc, "INSERT INTO BOOKING (BOOKING_ID, BOOKING_STATUS, CREATED_AT, MEMBER_ID, PAYMENT_ID, PERFORMANCE_ID) "
-                    + "VALUES (?, ?, SYSDATE, ?, NULL, ?)", id, status, memberId, performanceId);
+            bookingIds.add(id);
+
+            execute(jdbc,
+                    "INSERT INTO BOOKING "
+                    + "(BOOKING_ID, BOOKING_STATUS, CREATED_AT, MEMBER_ID, PAYMENT_ID, PERFORMANCE_ID, HOLD_EXPIRES_AT) "
+                    + "VALUES (?, ?, SYSDATE, ?, NULL, ?, SYSDATE + 1/24)",
+                    id, status, memberId, performanceId);
+
             jdbc.commit();
-            System.out.println("[INFO] 테스트 BOOKING 생성 (상태 " + status + ", PAYMENT_ID NULL): " + id);
+            System.out.println("[INFO] 테스트 BOOKING 생성 (상태 " + status
+                    + ", PAYMENT_ID NULL): " + id);
             return id;
+
         } catch (Exception e) {
             jdbc.rollback();
             throw e;

@@ -26,6 +26,7 @@ function PerformanceRegisterPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [performanceId, setPerformanceId] = useState<number | null>(null)
+  const [presaleEnabled, setPresaleEnabled] = useState(false)
 
   function updateGrade(key: string, changes: Partial<Grade>) {
     setGrades((current) => current.map((grade) =>
@@ -52,6 +53,14 @@ function PerformanceRegisterPage() {
 
     const values = new FormData(form)
     const text = (name: string) => String(values.get(name) ?? '').trim()
+	const presale = presaleEnabled
+	  ? {
+	      codeValue: text('presaleCodeValue'),
+		  seatLimit: Number(text('presaleSeatLimit')),
+	      startAt: Date.parse(`${text('presaleStartAt')}+09:00`),
+	      endAt: Date.parse(`${text('presaleEndAt')}+09:00`),
+	    }
+	  : undefined
     const proof = values.get('proof')
     const posterField = values.get('poster')
     const poster = posterField instanceof File && posterField.name ? posterField : undefined
@@ -73,6 +82,40 @@ function PerformanceRegisterPage() {
       setError('예매 시작은 공연 일시보다 앞서야 하고, 취소 마감은 공연 일시를 넘을 수 없어요.')
       return
     }
+	
+	if (step === 1 && presale) {
+	  const bookingOpenAt = Date.parse(`${text('bookingOpenAt')}+09:00`)
+	  
+	  const maxTicketsPerMember = Number(text('maxTicketsPerMember'))
+
+	  if (
+	    !Number.isInteger(presale.seatLimit) ||
+	    presale.seatLimit < 1 ||
+	    presale.seatLimit > maxTicketsPerMember
+	  ) {
+	    setError(`선예매 1인 최대 매수는 1매부터 ${maxTicketsPerMember}매까지 입력해 주세요.`)
+	    return
+	  }
+
+	  if (!presale.codeValue) {
+	    setError('선예매 코드를 입력해 주세요.')
+	    return
+	  }
+	  if (new TextEncoder().encode(presale.codeValue).length > 50) {
+		setError('선예매 코드가 너무 길어요. 길이를 줄여 주세요. (영문·숫자만 최대 50자, 한글만 최대 16자)')	    
+		return
+	  }
+
+	  if (
+	    !Number.isFinite(presale.startAt) ||
+	    !Number.isFinite(presale.endAt) ||
+	    presale.startAt >= presale.endAt ||
+	    presale.endAt > bookingOpenAt
+	  ) {
+	    setError('선예매 시작은 종료보다 앞서야 하고, 종료는 일반 예매 오픈을 넘을 수 없어요.')
+	    return
+	  }
+	}
 
     if (step === 2) {
       if (
@@ -178,6 +221,7 @@ function PerformanceRegisterPage() {
         shareAsTemplate: layout.share,
         sectors,
       },
+	  ...(presale ? { presale } : {}),
     }
 
     sending.current = true
@@ -244,7 +288,61 @@ function PerformanceRegisterPage() {
           <div><label>공연 일시 <input name="showAt" type="datetime-local" required /></label></div>
           <div><label>예매 시작 <input name="bookingOpenAt" type="datetime-local" required /></label></div>
           <div><label>취소 마감 <input name="cancelDeadlineAt" type="datetime-local" required /></label></div>
-        </fieldset>
+		  <div>
+		    <label>
+		      <input
+		        type="checkbox"
+		        checked={presaleEnabled}
+		        onChange={(event) => setPresaleEnabled(event.target.checked)}
+		      />
+		      선예매 사용
+		    </label>
+		  </div>
+		  
+		  {/* 등록 폼은 단계가 바뀌어도 입력값을 유지한다. */}
+		  <div hidden={!presaleEnabled}>
+		    <div>
+		      <label>
+		        선예매 코드
+		        <input name="presaleCodeValue" required disabled={!presaleEnabled} />
+		      </label>
+		    </div>
+			<label>
+			  선예매 1인 최대 매수
+			  <input
+			    name="presaleSeatLimit"
+			    type="number"
+			    min={1}
+			    max={99}
+			    step={1}
+			    required={presaleEnabled}
+			    disabled={!presaleEnabled}
+			  />
+			</label>
+		    <div>
+		      <label>
+		        선예매 시작 (한국 시간)
+		        <input
+		          name="presaleStartAt"
+		          type="datetime-local"
+		          required
+		          disabled={!presaleEnabled}
+		        />
+		      </label>
+		    </div>
+		    <div>
+		      <label>
+		        선예매 종료 (한국 시간)
+		        <input
+		          name="presaleEndAt"
+		          type="datetime-local"
+		          required
+		          disabled={!presaleEnabled}
+		        />
+		      </label>
+		    </div>
+		  </div>
+		  </fieldset>
 
         <fieldset data-step="2" hidden={step !== 2}>
           <legend>대관</legend>
