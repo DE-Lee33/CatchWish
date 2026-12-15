@@ -48,6 +48,8 @@ export class CanvasSeatRenderer {
   private sectorCounts = new Map<number, { available: number; total: number }>()
   // false면 확대 정도와 상관없이 좌석을 전부 그린다 (P6 측정에서 최적화 전 기준선)
   private lodEnabled = true
+  // false면 화면 밖 좌석도 그린다 (P8 측정에서 컬링 전 기준선)
+  private cullingEnabled = true
   // 공간 격자: 칸 크기 1(좌석 한 칸)마다 그 칸에 중심이 있는 좌석의 인덱스. 클릭한 좌석을 찾을 때 주변 칸만 본다
   private grid = new Map<number, number[]>()
   // 캔버스가 화면에서 차지하는 크기(CSS px)
@@ -127,6 +129,12 @@ export class CanvasSeatRenderer {
   // LOD를 켜고 끈다. 측정 페이지의 토글이 부른다
   setLodEnabled(enabled: boolean) {
     this.lodEnabled = enabled
+    this.requestDraw()
+  }
+
+  // 컬링을 켜고 끈다. 측정 페이지의 토글이 부른다
+  setCullingEnabled(enabled: boolean) {
+    this.cullingEnabled = enabled
     this.requestDraw()
   }
 
@@ -297,7 +305,7 @@ export class CanvasSeatRenderer {
     this.fitScale = this.scale
   }
 
-  // 멀리서는 구역 도형과 이름·남은 좌석 수, 확대하면 좌석과 구역 이름을 그린다. 화면 밖도 전부 그림 (컬링은 P8)
+  // 멀리서는 구역 도형과 이름·남은 좌석 수, 확대하면 좌석과 구역 이름을 그린다
   private draw() {
     if (this.width === 0 || this.height === 0) return
     if (this.needsFit) {
@@ -335,17 +343,25 @@ export class CanvasSeatRenderer {
     })
   }
 
-  // 좌석 전체. 색마다 Path2D 하나에 모아 fill을 색 수만큼만 부른다. 좌석마다 fillStyle을 바꾸며 그리면 호출 수가 좌석 수만큼 늘어난다
+  // 화면에 보이는 좌석. 색마다 Path2D 하나에 모아 fill을 색 수만큼만 부른다. 좌석마다 fillStyle을 바꾸며 그리면 호출 수가 좌석 수만큼 늘어난다
+  // 컬링: 화면 사각형을 월드 좌표로 바꿔 그 밖의 좌석은 상태 조회·경로 추가 전에 건너뛴다. 좌석 반 칸만큼 넓혀 가장자리 좌석이 잘리지 않게 한다
   private drawSeats() {
     const context = this.context
     const available = new Path2D()
     const unavailable = new Path2D()
     const selected = new Path2D()
     const half = SEAT_SIZE / 2
+    const left = -this.offsetX / this.scale - half
+    const top = -this.offsetY / this.scale - half
+    const right = (this.width - this.offsetX) / this.scale + half
+    const bottom = (this.height - this.offsetY) / this.scale + half
     this.layout.seats.forEach((seat, index) => {
+      const x = this.positions[index * 2]
+      const y = this.positions[index * 2 + 1]
+      if (this.cullingEnabled && (x < left || x > right || y < top || y > bottom)) return
       let path = this.statuses.get(seat.seatId) === 'A' ? available : unavailable
       if (this.selectedSeatIds.has(seat.seatId)) path = selected
-      path.rect(this.positions[index * 2] - half, this.positions[index * 2 + 1] - half, SEAT_SIZE, SEAT_SIZE)
+      path.rect(x - half, y - half, SEAT_SIZE, SEAT_SIZE)
     })
     context.fillStyle = this.colors.unavailable
     context.fill(unavailable)

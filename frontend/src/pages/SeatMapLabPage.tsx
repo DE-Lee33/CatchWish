@@ -39,6 +39,7 @@ function SeatMapLabPage() {
   const [seatCount, setSeatCount] = useState(66_704)
   const [selectedSeatIds, setSelectedSeatIds] = useState<ReadonlySet<number>>(new Set())
   const [lod, setLod] = useState(true)
+  const [culling, setCulling] = useState(true)
   const [renderer, setRenderer] = useState<RendererKind>('canvas')
   // 바꾸면 좌석 맵(SeatCanvas·SeatLayout)을 새로 만든다. 첫 렌더 시간을 잴 때 쓴다
   const [renderKey, setRenderKey] = useState(0)
@@ -81,7 +82,7 @@ function SeatMapLabPage() {
           return canvasDriver(canvas)
         },
       )
-      const condition = renderer === 'dom' ? 'DOM 기준선' : `Canvas LOD ${lod ? '켬' : '끔'}`
+      const condition = renderer === 'dom' ? 'DOM 기준선' : `Canvas LOD ${lod ? '켬' : '끔'} · 컬링 ${culling ? '켬' : '끔'}`
       setResults((previous) => [...previous, { ...stats, seatCount, condition }])
     } finally {
       setMeasuring(false)
@@ -109,6 +110,9 @@ function SeatMapLabPage() {
       </div>
       <label>
         <input type="checkbox" checked={lod} disabled={measuring || renderer === 'dom'} onChange={(event) => setLod(event.target.checked)} /> LOD (끄면 항상 좌석 전체를 그림)
+      </label>{' '}
+      <label>
+        <input type="checkbox" checked={culling} disabled={measuring || renderer === 'dom'} onChange={(event) => setCulling(event.target.checked)} /> 컬링 (끄면 화면 밖 좌석도 그림)
       </label>{' '}
       <button type="button" disabled={measuring} onClick={measure}>
         {measuring ? '측정 중… (화면을 건드리지 마세요)' : '측정'}
@@ -141,7 +145,7 @@ function SeatMapLabPage() {
       )}
       <div ref={mapRef}>
         {renderer === 'canvas' ? (
-          <SeatCanvas key={renderKey} layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} lod={lod} onSeatClick={toggleSeat} />
+          <SeatCanvas key={renderKey} layout={layout} statuses={statuses} selectedSeatIds={selectedSeatIds} lod={lod} culling={culling} onSeatClick={toggleSeat} />
         ) : (
           <SeatLayout key={renderKey} seatList={gridSeats} selectedSeatIds={selectedSeatIds} onSelect={toggleSeat} wishSectorIds={NO_WISH_SECTORS} />
         )}
