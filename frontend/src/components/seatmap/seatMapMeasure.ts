@@ -1,3 +1,7 @@
+import type { Seat } from '../../api/seats.ts'
+import type { SeatMapLayout, SeatStatusMap } from './seatMapTypes.ts'
+import { computeSeatPositions } from './seatPosition.ts'
+
 // 좌석 맵 측정 도구 (P6). 렌더러 코드를 고치지 않고 화면 밖에서 시간을 잰다
 
 // 프레임마다 모은 시간의 요약 (ms)
@@ -22,6 +26,85 @@ const SCENARIO: ScenarioPart[] = [
   { frames: 60, wheelDeltaY: 40 },
 ]
 const MOUSE_POINTER_ID = 1
+
+// 렌더러마다 다른 조작 방법. 시나리오는 이것만 부른다
+export type SeatMapDriver = {
+  startPan(): void
+  pan(dx: number): void
+  endPan(): void
+  zoom(wheelDeltaY: number): void
+}
+
+// Canvas 렌더러: 캔버스 가운데에 실제 휠·포인터 이벤트를 보낸다 (사용자 입력과 같은 경로)
+export function canvasDriver(canvas: HTMLCanvasElement): SeatMapDriver {
+  const rect = canvas.getBoundingClientRect()
+  const centerX = rect.left + rect.width / 2
+  const centerY = rect.top + rect.height / 2
+  const pointer = { pointerId: MOUSE_POINTER_ID, button: 0, clientY: centerY, bubbles: true }
+  let pointerX = centerX
+  return {
+    startPan() {
+      pointerX = centerX
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: pointerX }))
+    },
+    pan(dx) {
+      pointerX += dx
+      canvas.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: pointerX }))
+    },
+    endPan() {
+      canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: pointerX }))
+    },
+    zoom(wheelDeltaY) {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: wheelDeltaY, clientX: centerX, clientY: centerY, cancelable: true }))
+    },
+  }
+}
+
+// 기존 DOM 좌석 맵(SeatLayout): 이동은 스크롤 영역 scrollLeft, 확대·축소는 [확대 +]·[축소 −] 버튼 클릭
+// SeatLayout은 4~32px 사이를 25%씩만 바꿔 약 10번 누르면 끝이라, 남은 프레임은 버튼이 비활성이라 아무 일도 없다
+export function domDriver(root: HTMLElement): SeatMapDriver {
+  const scroller = [...root.querySelectorAll('div')].find((element) => getComputedStyle(element).overflow === 'auto')
+  const buttons = [...root.querySelectorAll('button')]
+  const zoomIn = buttons.find((button) => button.textContent?.startsWith('확대'))
+  const zoomOut = buttons.find((button) => button.textContent?.startsWith('축소'))
+  if (!scroller || !zoomIn || !zoomOut) throw new Error('SeatLayout 스크롤 영역·확대 버튼을 찾지 못했습니다')
+  return {
+    startPan() {},
+    pan(dx) {
+      scroller.scrollLeft += dx
+    },
+    endPan() {},
+    zoom(wheelDeltaY) {
+      const button = wheelDeltaY < 0 ? zoomIn : zoomOut
+      if (!button.disabled) button.click()
+    },
+  }
+}
+
+// 생성 좌석을 DOM 기준선이 받는 Seat[]로 바꾼다. 생성기 행·열은 구역마다 1부터라 겹치므로
+// 월드 좌표를 반올림해 공연장 전체 격자의 행·열로 쓴다. 호 구역에서 반올림이 겹치는 칸이 있어도 좌석 노드 수는 같다
+export function toGridSeats(layout: SeatMapLayout, statuses: SeatStatusMap): Seat[] {
+  const positions = computeSeatPositions(layout)
+  let minX = Infinity
+  let minY = Infinity
+  for (let i = 0; i < positions.length; i += 2) {
+    minX = Math.min(minX, positions[i])
+    minY = Math.min(minY, positions[i + 1])
+  }
+  return layout.seats.map((seat, index) => {
+    const row = Math.round(positions[index * 2 + 1] - minY) + 1
+    const column = Math.round(positions[index * 2] - minX) + 1
+    return {
+      seatId: seat.seatId,
+      seatLayoutId: 0,
+      sectorId: seat.sectorId,
+      rowNum: String(row),
+      columnNum: column,
+      seatNumber: `${seat.sectorId}구역 ${seat.row}열 ${seat.column}번`,
+      seatStatus: statuses.get(seat.seatId) ?? 'A',
+    }
+  })
+}
 
 // 다음 프레임 시작(requestAnimationFrame)까지 기다리고 그 시각을 돌려준다
 function nextFrame(): Promise<number> {
@@ -60,42 +143,31 @@ async function measureFirstRender(remount: () => void): Promise<number> {
   return end - start
 }
 
-// 캔버스에 실제 휠·드래그 이벤트를 프레임마다 하나씩 보내고, 프레임 간격과 메인 스레드 시간을 모은다
+// 시나리오대로 프레임마다 조작을 하나씩 보내고, 프레임 간격과 메인 스레드 시간을 모은다
 // 간격은 GPU·화면 출력 속도에도 묶여서(예: 30fps로만 내보내는 창) 우리 코드 비용은 work로 따로 본다
-async function measureFrames(canvas: HTMLCanvasElement): Promise<{ intervals: number[]; works: number[] }> {
-  const rect = canvas.getBoundingClientRect()
-  const centerX = rect.left + rect.width / 2
-  const centerY = rect.top + rect.height / 2
-  const pointer = { pointerId: MOUSE_POINTER_ID, button: 0, clientY: centerY, bubbles: true }
+async function measureFrames(driver: SeatMapDriver): Promise<{ intervals: number[]; works: number[] }> {
   const intervals: number[] = []
   const works: number[] = []
   let last = await nextFrame()
   for (const part of SCENARIO) {
-    let pointerX = centerX
-    if (part.dragX !== undefined) canvas.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX: pointerX }))
+    if (part.dragX !== undefined) driver.startPan()
     for (let frame = 0; frame < part.frames; frame++) {
-      if (part.wheelDeltaY !== undefined) {
-        canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: part.wheelDeltaY, clientX: centerX, clientY: centerY, cancelable: true }))
-      } else if (part.dragX !== undefined) {
-        pointerX += part.dragX
-        canvas.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: pointerX }))
-      }
+      if (part.wheelDeltaY !== undefined) driver.zoom(part.wheelDeltaY)
+      else if (part.dragX !== undefined) driver.pan(part.dragX)
       const now = await nextFrame()
       works.push((await afterFrame()) - now)
       intervals.push(now - last)
       last = now
     }
-    if (part.dragX !== undefined) canvas.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: pointerX }))
+    if (part.dragX !== undefined) driver.endPan()
   }
   return { intervals, works }
 }
 
 // 첫 렌더 시간을 잰 뒤 같은 화면에서 줌·패닝 시나리오를 돌려 프레임 시간 통계를 낸다
-// getCanvas는 remount 뒤 새로 생긴 캔버스를 찾아야 해서 함수로 받는다
-export async function measureSeatMap(remount: () => void, getCanvas: () => HTMLCanvasElement | null): Promise<FrameStats> {
+// getDriver는 remount 뒤 새로 생긴 화면 요소로 조작기를 만들어야 해서 함수로 받는다
+export async function measureSeatMap(remount: () => void, getDriver: () => SeatMapDriver): Promise<FrameStats> {
   const firstRender = await measureFirstRender(remount)
-  const canvas = getCanvas()
-  if (!canvas) throw new Error('측정할 캔버스가 없습니다')
-  const { intervals, works } = await measureFrames(canvas)
+  const { intervals, works } = await measureFrames(getDriver())
   return { firstRender, frameCount: intervals.length, interval: summarize(intervals), work: summarize(works) }
 }
