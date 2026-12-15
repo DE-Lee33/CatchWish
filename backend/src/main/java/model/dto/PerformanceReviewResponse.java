@@ -9,14 +9,14 @@ import model.domain.VenueRentalProof;
  */
 public class PerformanceReviewResponse {
     private Performance performance;
-    private VenueRentalProof rentalProof;
+    private RentalProofSummary rentalProof;
 
     public PerformanceReviewResponse() {
     }
 
     public PerformanceReviewResponse(Performance performance, VenueRentalProof rentalProof) {
         this.performance = performance;
-        this.rentalProof = rentalProof;
+        this.rentalProof = rentalProof == null ? null : new RentalProofSummary(rentalProof);
     }
 
     public Performance getPerformance() {
@@ -27,11 +27,11 @@ public class PerformanceReviewResponse {
         this.performance = performance;
     }
 
-    public VenueRentalProof getRentalProof() {
+    public RentalProofSummary getRentalProof() {
         return rentalProof;
     }
 
-    public void setRentalProof(VenueRentalProof rentalProof) {
+    public void setRentalProof(RentalProofSummary rentalProof) {
         this.rentalProof = rentalProof;
     }
 }
