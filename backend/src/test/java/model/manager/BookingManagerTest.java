@@ -54,7 +54,7 @@ public class BookingManagerTest {
                     null,
                     null,
                     null
-            ), new PresaleCodeDAO());
+            ), new PresaleCodeDAO(null));
 
     // ---------------------------------------------------------------- 선점
 

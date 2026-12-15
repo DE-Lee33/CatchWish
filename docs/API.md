@@ -66,6 +66,7 @@
 | M32-1 | GET | `/api/notifications` | 인앱 알림 목록 조회 | 로그인 | 지우 |
 | M29 | POST | `/api/performances/{performanceId}/presale/verify` | 선예매 코드 인증 | 로그인 | 지우 |
 | M29 | GET | `/api/performances/{performanceId}/presale/status` | 선예매 기간 및 인증 상태 조회 | - | 지우 |
+| M21 | GET | `/api/performances/{performanceId}/seats/edit` | 수정용 기존 좌석 배치 조회 | 로그인 · 등록자 본인 | 지우 |
 | M34 | PUT | `/api/wishlist/{id}` | 위시리스트 수정 (구역 변경) | 로그인 | 다은 |
 | M16 | GET | `/api/bookings/{bookingId}` | 예매 상세 (좌석 포함) | 로그인 | 다은 |
 | M17 | POST | `/api/bookings/{bookingId}/cancel` | 예매 취소 (환불 계좌 저장, 좌석 취소 대기) | 로그인 | 다은 |
@@ -243,16 +244,23 @@
 로그인 없이 부를 수 있습니다. 승인된 공연은 누구나, 심사 중(`P`)·반려(`R`) 공연은 **등록자 본인으로 로그인했을 때만** 보입니다. 지난 공연도 보입니다(예매 가능 여부는 화면이 `showAt`·`bookingOpenAt`으로 판단).
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ performance: Performance, gradeList: SeatGrade[] }`. [Performance](#performance), [SeatGrade](#seatgrade). gradeList는 비싼 등급부터
+  - 등록자 본인이 조회하면 `rental`에 기존 대관 시작·종료 시각(`rentalStartAt`, `rentalEndAt`)을 epoch 밀리초로 반환합니다. 조회할 수 있는 대관 기간이 없으면 `rental`은 `null`이거나 생략됩니다.
 - 오류: `404 NOT_FOUND` 없는 공연, 또는 미승인 공연을 등록자가 아닌 사람(비로그인 포함)이 볼 때 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
 
 ### `POST /api/performances` 공연 등록
 
 공연 등록(M9)과 좌석 배치(M20)를 **한 번의 요청, 한 트랜잭션**으로 저장합니다. 공연은 심사중(`P`) 상태로 생성되고, 중간에 실패하면 DB는 롤백되고 이미 저장된 파일도 삭제됩니다. 좌석 상태는 항상 `AVAILABLE`로 서버가 고정합니다.
 
-- 요청: `multipart/form-data` (파트 3개)
+- 요청: `multipart/form-data` (최대 파트 3개)
   - `data` 필수 · 공연 정보 JSON, **파트 Content-Type을 `application/json`으로 지정** · [PerformanceRegisterRequest](#performanceregisterrequest)
+  	- `presale` 선택 · 선예매를 설정할 때만 보냅니다.
+      - `codeValue`: 선예매 인증에 사용할 코드
+      - `seatLimit` 선택 · 선예매 기간의 1인 최대 예매 매수. 1 이상 `maxTicketsPerMember` 이하의 정수이며, 생략하면 `maxTicketsPerMember`를 사용합니다.
+      - `startAt`, `endAt`: 선예매 시작·종료 시각(epoch 밀리초)
+      - 선예매 시작은 종료보다 앞서야 하며, 종료는 일반예매 오픈 시각과 같거나 그보다 앞서야 합니다.
   - `proof` 필수 · 대관 증빙 · pdf/jpg/jpeg/png · 10MB 이하
   - `poster` 선택 · 포스터 · jpg/jpeg/png/webp · 5MB 이하
+  - 1인 최대 예매 매수(`maxTicketsPerMember`)는 같은 공연의 선예매와 일반예매를 합산하여 적용합니다.
 - 성공: `201` `{ "performanceId": number }`
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `400 BAD_REQUEST` 필수 파트(`data`, `proof`) 누락, 입력값 검증 실패(message에 사유), 허용되지 않는 파일 형식 · `413 FILE_TOO_LARGE` 증빙 10MB / 포스터 5MB 초과, 요청 전체 20MB 초과 · `415 UNSUPPORTED_MEDIA_TYPE` multipart가 아닌 요청 또는 `data` 파트가 JSON이 아님
 
@@ -294,6 +302,15 @@
 - 경로·쿼리: `performanceId` number 필수
 - 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`. [SectorAvailability](#sectoravailability), [Seat](#seat). sectorList는 구역 번호 순, seatList는 구역·행·열 순. myBookedCount는 로그인한 회원이 이 공연에서 이미 확정(`C`)한 좌석 수(선점 API 매수 검사와 같은 기준)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `403 ENTRY_REQUIRED` 이 공연의 입장 권한이 없거나 만료됨(화면은 대기열로 이동) · `404 NOT_FOUND` 없는 공연이거나 좌석 배치도가 없는 공연 · `400 BAD_REQUEST` performanceId가 숫자가 아닐 때
+
+### `GET /api/performances/{performanceId}/seats/edit` 수정용 좌석 배치 조회
+
+공연 등록자 본인이 일반예매 오픈 전에 기존 구역과 좌석을 조회합니다. 마이페이지의 공연 수정 화면에서 사용하며, 예매 대기열 입장 권한은 필요하지 않습니다.
+
+- 경로: `performanceId` number 필수
+- 요청: 없음
+- 성공: `200` `{ sectorList: SectorAvailability[], seatList: Seat[], myBookedCount: number }`
+- 오류: `401 AUTH_REQUIRED` 로그인 안 함 · `404 NOT_FOUND` 없는 공연, 등록자가 아님 또는 좌석 배치도가 없음 · `409 CONFLICT` 일반예매 오픈 이후
 
 ### `PUT /api/performances/{performanceId}/seats` 공연 좌석 구조 수정
 
@@ -354,6 +371,7 @@
 로그인한 회원의 발송 완료 알림(`SEND_STATUS = 'Y'`)을 등록일 최신순으로 조회합니다.
 - 요청: 없음
 - 성공: `200` [NotificationResponse](#notificationresponse) 배열 (알림이 없으면 `[]`)
+	- `notificationType`: `BOOKING_OPEN`(일반예매 오픈), `PRESALE_OPEN`(선예매 오픈), `CANCEL`(취소표 재오픈)
 - 오류: `401 AUTH_REQUIRED` 로그인 안 함·세션 만료
 
 ---
@@ -638,6 +656,12 @@
   description: string
   runningTime: number              // 분, 1~9999
   maxTicketsPerMember: number      // 1~99
+  presale?: {                      // 선예매를 설정할 때만 보냄
+  codeValue: string                // 선예매 인증 코드
+  startAt: number                  // 선예매 시작 시각, epoch 밀리초
+  endAt: number                    // 선예매 종료 시각, epoch 밀리초
+  seatLimit?: number              // 선예매 1인 최대 매수. 생략 시 maxTicketsPerMember
+  }
   showAt: string                   // 공연 일시. ISO 8601 + 오프셋, 예: "2026-12-25T19:00:00+09:00" (오프셋 없으면 UTC로 해석됨)
   bookingOpenAt: string            // showAt과 같은 형식, showAt보다 앞서야 함
   cancelDeadlineAt: string         // showAt과 같은 형식, showAt 이전(같아도 됨)
