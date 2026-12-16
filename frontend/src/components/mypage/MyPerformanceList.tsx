@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { getMyPerformances } from '../../api/performances.ts'
+import { deletePerformance, getMyPerformances } from '../../api/performances.ts'
 import type { MyPerformanceSummary } from '../../api/performances.ts'
 import type { FormEvent } from 'react'
 import {getCanceledTicketSchedules, registerCanceledTicketSchedule,} from '../../api/canceledTicketSchedules.ts'
 import type { CanceledTicketScheduleSummary } from '../../api/canceledTicketSchedules.ts'
 import { Link } from 'react-router'
+import { toApiError } from '../../api/client.ts'
 
 // 서버의 심사 상태 코드를 화면에 표시할 문구로 바꾼다.
 const APPROVAL_LABELS = {
@@ -143,7 +144,10 @@ type LoadState =
   }
 function MyPerformanceList() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
-  useEffect(() => {
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+
+    useEffect(() => {
     const controller = new AbortController()
 
     getMyPerformances(controller.signal)
@@ -163,14 +167,43 @@ function MyPerformanceList() {
     return () => controller.abort()
   }, [])
 
+  // M11 삭제에 성공한 공연만 내 공연 목록에서 제거한다.
+  async function handleDelete(performanceId: number, performanceName: string) {
+    if (deletingId !== null) return
+    if (!window.confirm(`‘${performanceName}’ 공연을 삭제하시겠어요?`)) return
+
+    setDeletingId(performanceId)
+    setDeleteError('')
+
+    try {
+      await deletePerformance(performanceId)
+      setState((current) => {
+        if (current.status !== 'success') return current
+
+        return {
+          status: 'success',
+          performances: current.performances.filter(
+            ({ performance }) => performance.performanceId !== performanceId,
+          ),
+        }
+      })
+    } catch (error) {
+      setDeleteError(toApiError(error).message || '공연을 삭제하지 못했습니다.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return (
     <section aria-labelledby="my-performances-title">
       <h2 id="my-performances-title">내 공연</h2>
 
-      {state.status === 'loading' && <p role="status">공연을 불러오는 중입니다.</p>}
+	  {deleteError && <p role="alert">{deleteError}</p>}
+
+	  {state.status === 'loading' && <p role="status">공연을 불러오는 중입니다.</p>}
       {state.status === 'error' && <p role="alert">내 공연을 불러오지 못했습니다.</p>}
 
-      {state.status === 'success' &&
+	  {state.status === 'success' &&
         (state.performances.length === 0 ? (
           <p>등록한 공연이 없습니다.</p>
         ) : (
@@ -186,6 +219,13 @@ function MyPerformanceList() {
 				>
 				  공연 수정
 				</Link>
+				<button
+				  type="button"
+				  disabled={deletingId !== null}
+				  onClick={() => void handleDelete(performance.performanceId, performance.performanceName)}
+				>
+				  {deletingId === performance.performanceId ? '삭제 중…' : '공연 삭제'}
+				</button>
                 <CanceledTicketScheduleForm performanceId={performance.performanceId} />
               </li>
             ))}

@@ -103,6 +103,11 @@ export async function getMyPerformances(signal?: AbortSignal) {
   return data
 }
 
+// M11 공연 삭제. 등록자 본인만 가능하며, 예매 내역이 있으면 서버가 409를 반환한다.
+export async function deletePerformance(performanceId: number): Promise<void> {
+  await client.delete(`/performances/${performanceId}`)
+}
+
 // ===================== M30 관리자 심사 =====================
 
 // 서버 model.domain.VenueRentalProof. 저장 경로(filePath)는 화면에서 쓰지 않고 proofFileUrl로 연다
