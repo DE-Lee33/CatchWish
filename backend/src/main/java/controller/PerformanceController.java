@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 import common.auth.LoginMember;
 import common.auth.LoginRequired;
@@ -69,6 +70,22 @@ public class PerformanceController {
         return performanceManager.findPerformance(performanceId, loginMember == null ? null : loginMember.memberId());
     }
 
+    // M11 공연 삭제. 등록자만, 예매 내역이 없을 때만
+    @LoginRequired
+    @DeleteMapping("/{performanceId}")
+    public ResponseEntity<Void> delete(
+            @PathVariable long performanceId,
+            HttpServletRequest request) throws Exception {
+
+        performanceManager.remove(
+            LoginSession.require(request).memberId(),
+            performanceId
+        );
+
+        return ResponseEntity.noContent().build();
+    }
+
+    
     @LoginRequired
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<Map<String, Object>> register(
