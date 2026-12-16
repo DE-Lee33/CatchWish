@@ -178,8 +178,6 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
         setError(`다른 구역에 ${overlappingSeat.seatNumber} 좌석이 이미 있습니다. 시작 열을 조정해 주세요.`)
         return
       }
-
-      updateSector(sector.id, { seats, excluded: [] })
 	  
 	  if (
 	    sector.seats.length > 0 &&
