@@ -275,7 +275,9 @@ function EditForm({ performanceId, detail, rental }: {
         {bookingHasOpened ? (
           <p>예매가 시작되어 좌석 배치를 변경할 수 없어요.</p>
         ) : draft ? (
-          <SeatLayoutEditor draft={draft} grades={editorGrades} onChange={setDraft} editMode />
+			<>
+			  <SeatLayoutEditor draft={draft} grades={editorGrades} onChange={setDraft} editMode />
+			</>
         ) : seatLoading ? (
           <p role="status">기존 좌석을 불러오는 중이에요.</p>
         ) : seatError ? (
