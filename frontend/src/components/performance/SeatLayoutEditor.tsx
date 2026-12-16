@@ -372,7 +372,7 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
           else rows.set(seat.rowNum, [seat])
         }
 		
-		const seatByPosition = new Map(
+		const seatByPosition = new Map<string, Seat>(
 		  sector.seats.map((seat) => [
 		    `${seat.rowNum}-${seat.columnNum}`,
 		    seat,
