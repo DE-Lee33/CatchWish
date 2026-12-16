@@ -38,6 +38,11 @@
 | M22 | POST | `/api/bookings/hold` | 좌석 선점 및 예매 생성 | 로그인 | 재원 |
 | M23 | POST | `/api/payments` | 결제 확정 (예매·좌석·결제 한 트랜잭션) | 로그인 | 현지 |
 | M12 | POST | `/api/wishlist` | 위시리스트 등록 | 로그인 | 다은 |
+| M30 | GET | `/api/admin/performances` | 심사 대기 공연 목록 | 관리자 | 다은 |
+| M30 | GET | `/api/admin/performances/{performanceId}` | 심사 상세 (공연 정보 + 대관 증빙) | 관리자 | 다은 |
+| M30 | GET | `/api/admin/performances/{performanceId}/proof` | 대관 증빙 파일 열기 | 관리자 | 다은 |
+| M30 | POST | `/api/admin/performances/{performanceId}/approve` | 공연 승인 | 관리자 | 다은 |
+| M30 | POST | `/api/admin/performances/{performanceId}/reject` | 공연 반려 | 관리자 | 다은 |
 | M13 | GET | `/api/wishlist` | 위시리스트 조회 | 로그인 | 다은 |
 | M12 | GET | `/api/wishlist/sectors` | 위시 등록용 구역 선택지 | 로그인 | 다은 |
 | M13 | DELETE | `/api/wishlist/{id}` | 위시리스트 삭제 | 로그인 | 다은 |
@@ -391,6 +396,47 @@
 - 성공: `200` `{ periods: { startAt: number, endAt: number }[], verified: boolean }`
   - `periods`의 `startAt`과 `endAt`은 밀리초 타임스탬프입니다. 선예매 기간이 없으면 빈 배열을 반환합니다.
   - `verified`는 해당 공연에 유효한 인증 기록이 있을 때 `true`입니다. 인증 기록이 없거나 만료되었으면 `false`입니다.
+
+## AdminPerformanceController
+
+클래스 전체가 관리자 전용입니다. 비로그인은 `401 AUTH_REQUIRED`, 일반 회원은 `403 FORBIDDEN`.
+
+### `GET /api/admin/performances` 심사 대기 공연 목록
+
+심사 중(`P`) 공연만, 먼저 신청한 순으로 줍니다.
+
+- 요청: 없음
+- 성공: `200` [Performance](#performance) 배열 (0건이면 빈 배열)
+
+### `GET /api/admin/performances/{performanceId}` 심사 상세
+
+- 경로·쿼리: `performanceId` number 필수
+- 성공: `200 { "performance": Performance, "rentalProof": { proofId, performanceId, filePath, originalFileName, rentalStartAt, rentalEndAt, submittedAt } | null }` · 날짜는 유닉스 밀리초. `filePath`는 서버 저장 경로이므로 화면에서 쓰지 않고 아래 `/proof`로 엽니다
+- 오류: `404 NOT_FOUND` 없는 공연
+
+### `GET /api/admin/performances/{performanceId}/proof` 대관 증빙 파일 열기
+
+- 경로·쿼리: `performanceId` number 필수
+- 성공: `200` 파일 본문 (`pdf`·`jpg`·`png`, 브라우저에서 바로 열리는 `inline`)
+- 오류: `404 NOT_FOUND` 없는 공연·증빙 없음·파일이 서버에 없음
+
+### `POST /api/admin/performances/{performanceId}/approve` 공연 승인
+
+심사 중(`P`) 공연을 승인(`A`)으로 바꿔 공개합니다. 심사한 관리자(`MANAGER_ID`)는 세션에서 꺼냅니다.
+
+- 경로·쿼리: `performanceId` number 필수
+- 요청: 없음
+- 성공: `204`
+- 오류: `404 NOT_FOUND` 없는 공연 · `409 CONFLICT` 이미 심사가 끝난 공연
+
+### `POST /api/admin/performances/{performanceId}/reject` 공연 반려
+
+심사 중(`P`) 공연을 반려(`R`)로 바꾸고 사유를 저장합니다. 등록자는 공연을 수정해 다시 신청할 수 있습니다(M10).
+
+- 경로·쿼리: `performanceId` number 필수
+- 요청: `{ "rejectReason": string }` 필수 · 앞뒤 공백 제거 후 1자 이상, 500바이트 이하(한글 약 160자)
+- 성공: `204`
+- 오류: `400 BAD_REQUEST` 사유 없음·너무 김 · `404 NOT_FOUND` 없는 공연 · `409 CONFLICT` 이미 심사가 끝난 공연
 
 ## 응답 객체
 
