@@ -180,6 +180,17 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
       }
 
       updateSector(sector.id, { seats, excluded: [] })
+	  
+	  if (
+	    sector.seats.length > 0 &&
+	    !window.confirm(
+	      '이 구역의 기존 좌석과 제외 설정이 새 배치로 교체됩니다. 계속할까요?',
+	    )
+	  ) {
+	    return
+	  }
+
+	  updateSector(sector.id, { seats, excluded: [] })
       setError('')
   }
 
@@ -204,7 +215,17 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
 
     try {
       const template = await fetchVenueTemplate(Number(selectedId))
-
+	  
+	  if (
+	    editMode &&
+	    draft.sectors.some((sector) => sector.seats.length > 0) &&
+	    !window.confirm(
+	      '템플릿을 불러오면 현재 편집 중인 구역과 좌석이 교체됩니다. 계속할까요?',
+	    )
+	  ) {
+	    return
+	  }
+		
       // 템플릿의 구역과 좌석을 가져오고, 등급은 이번 공연에서 다시 지정한다.
       onChange({
         template,
@@ -350,6 +371,14 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
           if (row) row.push(seat)
           else rows.set(seat.rowNum, [seat])
         }
+		
+		const seatByPosition = new Map(
+		  sector.seats.map((seat) => [
+		    `${seat.rowNum}-${seat.columnNum}`,
+		    seat,
+		  ] as const),
+		)
+		const excludedPositions = new Set(sector.excluded)
 
     const bulkSeatControls = (
       <>
@@ -505,9 +534,9 @@ function SeatLayoutEditor({ draft, grades, onChange, editMode = false }: Props) 
               </button>
           </th>
                 {columns.map((column, index) => {
-                  const seat = rows.get(row)?.find((item) => item.columnNum === column)
-                  const position = `${row}-${column}`
-                  const excluded = sector.excluded.includes(position)
+					const position = `${row}-${column}`
+					const seat = seatByPosition.get(position)
+					const excluded = excludedPositions.has(position)
 
                   return (
               <Fragment key={column}>
