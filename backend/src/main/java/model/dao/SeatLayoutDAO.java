@@ -182,6 +182,17 @@ public class SeatLayoutDAO {
          jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId });
          return jdbcUtil.executeUpdate();
      }
+     
+     // 트랜잭션 참여용 (M11): 공연 전용 배치도 삭제
+     public int deletePerformanceLayout(JDBCUtil jdbcUtil, long seatLayoutId) throws Exception {
+         String sql = "DELETE FROM seat_layout "
+                    + "WHERE seat_layout_id = ? AND is_template = 'N'";
+
+         jdbcUtil.setSqlAndParameters(sql, new Object[] { seatLayoutId });
+
+         return jdbcUtil.executeUpdate();
+     }
+
     
      /** 시퀀스 다음 값 조회 (PerformanceDAO의 것과 동일) */
      private long nextSequence(JDBCUtil jdbcUtil, String sequenceName) throws Exception {

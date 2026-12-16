@@ -197,6 +197,18 @@ public class SeatManager {
 
         validateSectors(layout.getSectors(), s -> gradeKeys.contains(s.getGradeKey()));
     }
+    
+    /**
+     * M11 공연 삭제용: 좌석 → 구역 → 공연 전용 배치도 삭제
+     * 트랜잭션은 호출한 PerformanceManager가 관리한다.
+     */
+    public void deleteSeatStructure(JDBCUtil j, long performanceId, Long seatLayoutId) throws Exception {
+        seatLayoutDAO.deleteSeatsByPerformanceId(j, performanceId);
+        seatLayoutDAO.deleteSectorsByPerformanceId(j, performanceId);
+        if (seatLayoutId != null) {
+            seatLayoutDAO.deletePerformanceLayout(j, seatLayoutId);
+        }
+    }
 
     // 구역·좌석 검증 (M9 등록과 M21 수정 공통). gradeOk: 구역의 등급이 유효한지 판단하는 쪽(등록은 gradeKey, 수정은 gradeId)
     private void validateSectors(List<SectorInput> sectors, Predicate<SectorInput> gradeOk) {
