@@ -50,12 +50,13 @@ public class PerformanceManager {
             FileStorage fileStorage,
             BookingOpenNotificationScheduler bookingOpenNotificationScheduler,
             PresaleCodeDAO presaleCodeDAO) {
+
         this.performanceDAO = performanceDAO;
         this.seatManager = seatManager;
         this.fileStorage = fileStorage;
         this.bookingOpenNotificationScheduler = bookingOpenNotificationScheduler;
         this.presaleCodeDAO = presaleCodeDAO;
-    }
+        }
 
     public List<Performance> findPerformanceList(String genre, int page) throws Exception {
         checkPage(page);
@@ -101,7 +102,6 @@ public class PerformanceManager {
         if (!visible) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        
         PerformanceDetailResponse.RentalPeriod rental = null;
 
         if (owner) {
@@ -182,7 +182,6 @@ public class PerformanceManager {
                     throw new IllegalStateException("선예매 코드를 저장하지 못했습니다.");
                 }
             }
-            
             // 5. 대관 증빙: 롤백이 안 되는 파일 저장은 맨 뒤
             StoredFile proofFile = fileStorage.saveProof(proof);
             savedFiles.add(proofFile);
@@ -368,7 +367,6 @@ public class PerformanceManager {
         } finally {
             jdbcUtil.close();
         }
-        
         // 일정 변경이 DB에 확정된 뒤 새 오픈 시각으로 알림 예약을 갱신한다.
         if (scheduleChanged) {
             bookingOpenNotificationScheduler.reschedule(performanceId);
@@ -443,12 +441,10 @@ public class PerformanceManager {
         if (presale == null) {
             return;
         }
-        
         int seatLimit = presaleSeatLimit(presale, request.getMaxTicketsPerMember());
         if (seatLimit < 1 || seatLimit > request.getMaxTicketsPerMember()) {
             throw bad("선예매 1인 최대 매수는 1매 이상, 전체 1인 최대 매수 이하여야 합니다.");
         }
-        
         if (isBlank(presale.codeValue())) {
             throw bad("선예매 코드를 입력해 주세요.");
         }

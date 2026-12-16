@@ -26,8 +26,7 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
 
     // 공연 번호별로 현재 예약된 발송 작업을 보관한다.
     private final Map<ReservationKey, Reservation> reservations = new HashMap<>();
-    
-    public BookingOpenNotificationScheduler(NotificationManager notificationManager) {
+        public BookingOpenNotificationScheduler(NotificationManager notificationManager) {
         this.notificationManager = notificationManager;
     }
 
@@ -45,7 +44,6 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
         } catch (Exception e) {
             log.error("일반예매 오픈 알림 예약 복원 실패", e);
         }
-        
         try {
             for (BookingOpenTime opening : notificationManager.findFuturePresaleOpenTimes()) {
                 schedule(new ReservationKey(opening.performanceId(), OpenType.PRESALE),
@@ -64,7 +62,6 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
         } catch (Exception e) {
             log.error("일반예매 알림 예약 실패 performanceId={}", performanceId, e);
         }
-        
         try {
             replaceReservation(new ReservationKey(performanceId, OpenType.PRESALE),
                     notificationManager.findFuturePresaleOpenTime(performanceId));
@@ -72,7 +69,6 @@ public class BookingOpenNotificationScheduler implements InitializingBean, Dispo
             log.error("선예매 알림 예약 실패 performanceId={}", performanceId, e);
         }
     }
-    
     private void replaceReservation(ReservationKey key, Timestamp openAt) {
         Reservation previous = reservations.remove(key);
         if (previous != null) {

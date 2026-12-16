@@ -132,6 +132,7 @@ export default function NotificationPopover() {
 			{state.items.map((item) => {
 			  const isBookingOpen = item.notificationType === 'BOOKING_OPEN'
 			  const isCancel = item.notificationType === 'CANCEL'
+
 			  const isPresaleOpen = item.notificationType === 'PRESALE_OPEN'
 
 			  const title = isPresaleOpen

@@ -125,7 +125,6 @@ public class NotificationManager {
     public void markNotificationRead(long notificationId, long memberId) {
         notificationDAO.updateReadStatus(notificationId, memberId);
     }
-    
     // 공연 등록이 끝난 뒤 스케줄러가 예약할 선예매 시작 시각을 가져온다.
     public Timestamp findFuturePresaleOpenTime(long performanceId) throws Exception {
         JDBCUtil jdbcUtil = new JDBCUtil();
@@ -157,7 +156,6 @@ public class NotificationManager {
             tx.close();
         }
     }
-    
     public List<BookingOpenTime> findFuturePresaleOpenTimes() throws Exception {
         JDBCUtil jdbcUtil = new JDBCUtil();
         try {
