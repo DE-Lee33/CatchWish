@@ -88,8 +88,8 @@ public class BookingManagerCancelTest {
     }
 
     private final FakeBookingDAO bookingDAO = new FakeBookingDAO();
-    private final BookingManager bookingManager = new BookingManager(bookingDAO, null);
-
+    private final BookingManager bookingManager = new BookingManager(bookingDAO, null, null);
+    
     private ErrorCode cancelError(String refundAccount) {
         return assertThrows(
                 ApiException.class,

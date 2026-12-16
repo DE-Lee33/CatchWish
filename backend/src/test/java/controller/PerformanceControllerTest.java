@@ -55,7 +55,7 @@ public class PerformanceControllerTest {
         Long viewerId;
         Long myListMemberId;
 
-        StubManager() { super(null, null, null); }
+        StubManager() { super(null, null, null, null, null); }
 
         @Override
         public long registerPerformance(long registrantId, PerformanceRegisterRequest req,

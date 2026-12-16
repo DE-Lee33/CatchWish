@@ -18,20 +18,48 @@ import model.dto.NotificationResponse;
 @Repository
 public class NotificationDAO {
     
-    // 알림만 단독으로 저장할 때 사용한다.
-    public int insertNotification(Notification notification) {
-        JDBCUtil jdbcUtil = new JDBCUtil();
+    // 일반예매·선예매 오픈 시각 전에 공연을 찜한 회원에게 알림을 저장한다.
+    public int insertOpenNotifications(
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt,
+            String notificationType) throws Exception {
+        String sql = """
+                INSERT INTO NOTIFICATION (
+                    NOTIFICATION_ID, NOTIFICATION_TYPE, SEND_STATUS,
+                    CREATED_AT, SEND_AT, MEMBER_ID, IS_READ,
+                    WISHLIST_ID, PERFORMANCE_ID
+                )
+                SELECT SEQ_NOTIFICATION.NEXTVAL, ?, ?,
+                       SYSDATE, SYSDATE, target.MEMBER_ID, 'N',
+                       target.WISHLIST_ID, ?
+                FROM (
+                    SELECT w.MEMBER_ID, MIN(w.WISHLIST_ID) AS WISHLIST_ID
+                    FROM WISHLIST w
+                    WHERE w.PERFORMANCE_ID = ?
+                      AND w.CREATED_AT < ?
+                    GROUP BY w.MEMBER_ID
+                ) target
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM NOTIFICATION n
+                    WHERE n.NOTIFICATION_TYPE = ?
+                      AND n.MEMBER_ID = target.MEMBER_ID
+                      AND n.PERFORMANCE_ID = ?
+                      AND n.SEND_AT >= ?
+                )
+                """;
 
-        try {
-            int result = insertNotification(jdbcUtil, notification);
-            jdbcUtil.commit();
-            return result;
-        } catch (Exception e) {
-            try { jdbcUtil.rollback(); } catch (SQLException ignore) { }
-            throw new RuntimeException("알림 생성 실패", e);
-        } finally {
-            jdbcUtil.close();
-        }
+        jdbcUtil.setSqlAndParameters(sql, new Object[] {
+                notificationType,
+                SendStatus.SENT.getCode(),
+                performanceId,
+                performanceId,
+                openAt,
+                notificationType,
+                performanceId,
+                openAt
+        });
+
+        return jdbcUtil.executeUpdate();
     }
 
     // 일정과 알림을 함께 저장할 때 사용한다.
@@ -350,44 +378,11 @@ public class NotificationDAO {
         }
     }
 
-    // 오픈 시각보다 먼저 찜한 회원에게만 알림을 저장한다.
+    // 일반예매 오픈 알림도 공연 ID를 저장하는 공통 메서드를 사용한다.
     public int insertBookingOpenNotifications(
-            JDBCUtil jdbcUtil, long performanceId, Timestamp scheduledOpenAt)
-            throws Exception {
-        String sql = "INSERT INTO NOTIFICATION "
-                + "(NOTIFICATION_ID, NOTIFICATION_TYPE, SEND_STATUS, CREATED_AT, SEND_AT, "
-                + "MEMBER_ID, IS_READ, WISHLIST_ID) "
-                + "SELECT SEQ_NOTIFICATION.NEXTVAL, 'BOOKING_OPEN', ?, SYSDATE, SYSDATE, "
-                + "target.MEMBER_ID, 'N', target.WISHLIST_ID "
-                + "FROM ( "
-                + "    SELECT w.MEMBER_ID, MIN(w.WISHLIST_ID) AS WISHLIST_ID "
-                + "    FROM WISHLIST w "
-                + "    WHERE w.PERFORMANCE_ID = ? "
-                + "    AND w.CREATED_AT < ? "
-                + "    GROUP BY w.MEMBER_ID "
-                + ") target "
-                + "WHERE NOT EXISTS ( "
-                + "    SELECT 1 FROM NOTIFICATION n "
-                + "    JOIN WISHLIST sent ON sent.WISHLIST_ID = n.WISHLIST_ID "
-                + "    WHERE n.NOTIFICATION_TYPE = 'BOOKING_OPEN' "
-                + "    AND n.MEMBER_ID = target.MEMBER_ID "
-                + "    AND sent.PERFORMANCE_ID = ? "
-                + "    AND n.SEND_AT >= ? "
-                + ")";
-
-        // 현재 오픈 시각부터 발송한 이력이 있으면 같은 회원에게 다시 저장하지 않는다.
-        // 오픈 시각이 미래로 옮겨졌다면 그 이전 발송 이력은 새 발송을 막지 않는다.
-        jdbcUtil.setSqlAndParameters(jdbcUtil == null ? "" : sql, new Object[] {
-                SendStatus.SENT.getCode(),
-                performanceId,
-                scheduledOpenAt,
-                performanceId,
-                scheduledOpenAt
-        });
-
-        return jdbcUtil.executeUpdate();
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt) throws Exception {
+        return insertOpenNotifications(jdbcUtil, performanceId, openAt, "BOOKING_OPEN");
     }
-    
     // 로그인한 회원의 발송 완료 알림을 공연 정보와 함께 최신순으로 조회한다.
     public List<NotificationResponse> selectNotificationDetailsByMemberId(long memberId) {
         String sql = """
@@ -399,7 +394,9 @@ public class NotificationDAO {
                 LEFT JOIN CANCELED_TICKET_SCHEDULE c
                        ON c.CANCELED_TICKET_SCHEDULE_ID = n.CANCELED_TICKET_SCHEDULE_ID
                 LEFT JOIN PERFORMANCE p
-                       ON p.PERFORMANCE_ID = COALESCE(c.PERFORMANCE_ID, w.PERFORMANCE_ID)
+                       ON p.PERFORMANCE_ID = COALESCE(
+                       n.PERFORMANCE_ID, c.PERFORMANCE_ID, w.PERFORMANCE_ID
+                )
                 WHERE n.MEMBER_ID = ? AND n.SEND_STATUS = ?
                 ORDER BY n.CREATED_AT DESC, n.NOTIFICATION_ID DESC
                 """;
@@ -434,5 +431,66 @@ public class NotificationDAO {
         } finally {
             jdbcUtil.close();
         }
+    }
+
+    // 공연의 첫 선예매 시작 시각을 조회한다.
+    // 선예매 설정이 없거나 첫 선예매가 이미 시작됐으면 null을 반환한다.
+    public Timestamp findFuturePresaleOpenTime(JDBCUtil jdbcUtil, long performanceId) throws Exception {
+        String sql = """
+             SELECT MIN(START_AT) AS OPEN_AT
+             FROM PRESALE_CODE
+             WHERE PERFORMANCE_ID = ?
+             HAVING MIN(START_AT) > SYSDATE
+             """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId });
+
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            return rs.next() ? rs.getTimestamp("OPEN_AT") : null;
+        }
+    }
+    public boolean lockPresaleOpenPerformance(
+            JDBCUtil jdbcUtil, long performanceId, Timestamp openAt) throws Exception {
+        String sql = """
+                SELECT p.PERFORMANCE_ID
+                FROM PERFORMANCE p
+                WHERE p.PERFORMANCE_ID = ?
+                  AND p.APPROVAL_STATUS = 'A'
+                  AND p.BOOKING_OPEN_AT > SYSDATE
+                  AND ? = (
+                      SELECT MIN(pc.START_AT)
+                      FROM PRESALE_CODE pc
+                      WHERE pc.PERFORMANCE_ID = p.PERFORMANCE_ID
+                  )
+                FOR UPDATE OF p.PERFORMANCE_ID
+                """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[] { performanceId, openAt });
+
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            return rs.next();
+        }
+    }
+    // 공연별 첫 선예매 시작 시각 중 아직 지나지 않은 것만 조회한다.
+    public List<BookingOpenTime> findFuturePresaleOpenTimes(JDBCUtil jdbcUtil)
+            throws Exception {
+        String sql = """
+                SELECT PERFORMANCE_ID, MIN(START_AT) AS OPEN_AT
+                FROM PRESALE_CODE
+                GROUP BY PERFORMANCE_ID
+                HAVING MIN(START_AT) > SYSDATE
+                """;
+
+        jdbcUtil.setSqlAndParameters(sql, new Object[0]);
+
+        List<BookingOpenTime> openings = new ArrayList<>();
+        try (ResultSet rs = jdbcUtil.executeQuery()) {
+            while (rs.next()) {
+                openings.add(new BookingOpenTime(
+                        rs.getLong("PERFORMANCE_ID"),
+                        rs.getTimestamp("OPEN_AT")));
+            }
+        }
+        return openings;
     }
 }

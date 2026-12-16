@@ -5,7 +5,7 @@ import { toApiError } from '../api/client.ts'
 import { fetchPerformance, type SeatGrade } from '../api/performances.ts'
 import { fetchPerformanceSeats, type PerformanceSeats, type Seat } from '../api/seats.ts'
 import { fetchWishlist, type WishlistItem } from '../api/wishlistApi.ts'
-import SeatLayout from '../components/seat/SeatLayout.tsx'
+import SeatMapCanvas from '../components/seat/SeatMapCanvas.tsx'
 import SelectedSeatPanel from '../components/seat/SelectedSeatPanel.tsx'
 import { toSelectedSeatRows, type SelectedSeatRow } from '../components/seat/selectedSeatRows.ts'
 import WishSeatPanel, { type WishSector } from '../components/seat/WishSeatPanel.tsx'
@@ -260,8 +260,9 @@ function SeatSelectPage() {
       {holdError && <p role="alert">{holdError}</p>}
       <div className="seat-select-layout">
         <div className="card">
-          <SeatLayout
+          <SeatMapCanvas
             seatList={loaded.seatList}
+            sectorList={loaded.sectorList}
             selectedSeatIds={selection}
             onSelect={toggleSeat}
             wishSectorIds={new Set(wishSectors.map(({ sector }) => sector.sectorId))}

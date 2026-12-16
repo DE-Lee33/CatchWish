@@ -324,4 +324,23 @@ public class PerformanceRegisterRequest {
     public void setLayout(LayoutInput layout) {
         this.layout = layout;
     }
+    
+    // 선예매를 사용하는 공연만 등록 요청에 이 값을 담는다.
+    private PresaleInput presale;
+
+    public PresaleInput getPresale() {
+        return presale;
+    }
+
+    public void setPresale(PresaleInput presale) {
+        this.presale = presale;
+    }
+
+    // 시작·종료 시각은 밀리초 타임스탬프로 받는다.
+    public record PresaleInput(
+            String codeValue,
+            Long startAt,
+            Long endAt,
+            Integer seatLimit
+    ) {}
 }
