@@ -6,6 +6,7 @@ import {getCanceledTicketSchedules, registerCanceledTicketSchedule,} from '../..
 import type { CanceledTicketScheduleSummary } from '../../api/canceledTicketSchedules.ts'
 import { Link } from 'react-router'
 import { toApiError } from '../../api/client.ts'
+import { isAxiosError } from 'axios'
 
 // 서버의 심사 상태 코드를 화면에 표시할 문구로 바꾼다.
 const APPROVAL_LABELS = {
@@ -177,6 +178,18 @@ function MyPerformanceList() {
 
     try {
       await deletePerformance(performanceId)
+	  } catch (error) {
+	      const alreadyDeleted =
+	        isAxiosError(error) && error.response?.status === 404
+
+	      if (!alreadyDeleted) {
+	        setDeleteError(toApiError(error).message || '공연을 삭제하지 못했습니다.')
+	        return
+	      }
+	    } finally {
+	      setDeletingId(null)
+	    }
+	  
       setState((current) => {
         if (current.status !== 'success') return current
 
@@ -187,12 +200,7 @@ function MyPerformanceList() {
           ),
         }
       })
-    } catch (error) {
-      setDeleteError(toApiError(error).message || '공연을 삭제하지 못했습니다.')
-    } finally {
-      setDeletingId(null)
-    }
-  }
+   	} 
 
   return (
     <section aria-labelledby="my-performances-title">
