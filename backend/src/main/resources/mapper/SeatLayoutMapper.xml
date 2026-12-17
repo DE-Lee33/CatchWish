@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="model.mapper.SeatLayoutMapper">
+    <resultMap id="layoutResultMap" type="model.dto.SeatLayoutResponseDTO">
+        <result column="seat_layout_id"   property="seatLayoutId"/>
+        <result column="venue_id"         property="venueId"/>
+        <result column="seat_layout_name" property="seatLayoutName"/>
+        <!-- Y/N → boolean은 전역 YesNoBooleanTypeHandler가 처리 -->
+        <result column="is_template"      property="isTemplate"/>
+        <result column="sector_id"        property="sectorId"/>
+        <result column="sector_name"      property="sectorName"/>
+    </resultMap>
+    <select id="selectLayoutWithSectors" resultMap="layoutResultMap">
+        SELECT sl.seat_layout_id, sl.venue_id, sl.seat_layout_name, sl.is_template,
+               s.sector_id, s.sector_name
+        FROM seat_layout sl
+        JOIN sector s ON sl.seat_layout_id = s.seat_layout_id
+        WHERE s.seat_layout_id = #{seatLayoutId}
+    </select>
+</mapper>

@@ -1,0 +1,20 @@
+-- DB 반영 완료. 재실행 금지
+-- 반영 내용: NOTIFICATION.PERFORMANCE_ID 컬럼 추가
+-- 기존 알림에 연결된 취소표 일정 또는 위시에서 공연 ID를 조회해 보완
+
+-- 위시를 해제한 뒤에도 알림이 연결된 공연을 찾을 수 있도록 공연 ID를 저장한다.
+ALTER TABLE NOTIFICATION ADD (PERFORMANCE_ID NUMBER);
+
+-- 기존 알림은 아직 연결된 위시나 취소표 일정에서 공연 ID를 가져온다.
+UPDATE NOTIFICATION n
+SET PERFORMANCE_ID = COALESCE(
+    (SELECT c.PERFORMANCE_ID
+       FROM CANCELED_TICKET_SCHEDULE c
+      WHERE c.CANCELED_TICKET_SCHEDULE_ID = n.CANCELED_TICKET_SCHEDULE_ID),
+    (SELECT w.PERFORMANCE_ID
+       FROM WISHLIST w
+      WHERE w.WISHLIST_ID = n.WISHLIST_ID)
+)
+WHERE n.PERFORMANCE_ID IS NULL;
+
+COMMIT;
