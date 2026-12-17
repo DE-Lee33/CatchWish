@@ -189,6 +189,21 @@ function EditForm({ performanceId, detail, rental }: {
     const seats = draft ? seatRequest(draft) : null
     const seatSnapshot = seats ? JSON.stringify(seats) : ''
     const seatsChanged = seats !== null && seatSnapshot !== savedSeats.current
+	
+	if (seatsChanged && seats) {
+	  const validGradeIds = new Set(
+	    editorGrades.map((grade) => Number(grade.gradeKey)),
+	  )
+
+	  if (
+	    seats.sectors.some(
+	      ({ gradeId }) => gradeId <= 0 || !validGradeIds.has(gradeId),
+	    )
+	  ) {
+	    setError('각 구역에 이 공연의 좌석 등급을 지정해 주세요.')
+	    return
+	  }
+	}
 
     if (seatsChanged && Date.now() >= performance.bookingOpenAt) {
       setError('예매가 시작되어 좌석 배치 변경을 저장할 수 없어요.')
@@ -275,7 +290,9 @@ function EditForm({ performanceId, detail, rental }: {
         {bookingHasOpened ? (
           <p>예매가 시작되어 좌석 배치를 변경할 수 없어요.</p>
         ) : draft ? (
-          <SeatLayoutEditor draft={draft} grades={editorGrades} onChange={setDraft} editMode />
+			<>
+			  <SeatLayoutEditor draft={draft} grades={editorGrades} onChange={setDraft} editMode />
+			</>
         ) : seatLoading ? (
           <p role="status">기존 좌석을 불러오는 중이에요.</p>
         ) : seatError ? (
