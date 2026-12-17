@@ -177,6 +177,17 @@ function MyPerformanceList() {
 
     try {
       await deletePerformance(performanceId)
+	  } catch (error) {
+			const apiError = toApiError(error)
+
+			if (apiError.code !== 'NOT_FOUND') {
+	        setDeleteError(apiError.message || '공연을 삭제하지 못했습니다.')
+	        return
+	      }
+	    } finally {
+	      setDeletingId(null)
+	    }
+	  
       setState((current) => {
         if (current.status !== 'success') return current
 
@@ -187,12 +198,7 @@ function MyPerformanceList() {
           ),
         }
       })
-    } catch (error) {
-      setDeleteError(toApiError(error).message || '공연을 삭제하지 못했습니다.')
-    } finally {
-      setDeletingId(null)
-    }
-  }
+   	} 
 
   return (
     <section aria-labelledby="my-performances-title">
